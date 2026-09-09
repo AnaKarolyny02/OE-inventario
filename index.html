@@ -183,7 +183,7 @@ select.inp{cursor:pointer;appearance:none}
   <div class="stitle">Conferencia de Inventario</div>
   <div class="ssub">Oliveira Energia S.A. &mdash; Almoxarifado</div>
   <div class="eb">
-    <div class="lbl">Nome do separador</div>
+    <div class="lbl">Nome do Inventariante</div>
     <input class="inp" id="inNome" type="text" placeholder="Ex: Joao Silva" maxlength="40" autocomplete="off">
     <div class="lbl">Nome do fiscal / acompanhante</div>
     <input class="inp" id="inFiscal" type="text" placeholder="Ex: Ana Karolyny" maxlength="40" autocomplete="off">
@@ -247,7 +247,7 @@ select.inp{cursor:pointer;appearance:none}
       </div>
       <div class="qty-row">
         <span class="qty-lbl">Quantidade contada</span>
-        <input class="qty-val" id="qtyVal" type="number" min="1" value="1"
+        <input class="qty-val" id="qtyVal" type="number" min="0" value="1"
           inputmode="numeric" autocomplete="off"
           style="margin-left:auto;width:110px;font-size:1.25rem;padding:.45rem .6rem">
       </div>
@@ -884,14 +884,15 @@ function resetPreview(){
   document.getElementById('qtyVal').value=1;
 }
 
-function adjQty(d){var el=document.getElementById('qtyVal');el.value=Math.max(1,(parseInt(el.value)||1)+d);}
+function adjQty(d){var el=document.getElementById('qtyVal');el.value=Math.max(0,(parseInt(el.value)||0)+d);}
 
 // -- Confirmar -------------------------------------------------
 async function confirmar(){
   if(!pendKey&&!pendItem)return;
   var key=pendKey||pendCod;
   var it=pendItem;if(!it)return;
-  var qty=parseInt(document.getElementById('qtyVal').value)||1;
+  var qtyRaw=document.getElementById('qtyVal').value;
+  var qty=qtyRaw===''?1:(parseInt(qtyRaw)||0);  // permite 0
   var fora=it.local!==localSel&&grupoRua(it.local)!==localSel;
   var ctrlDiv=it.controledivergente===true;
   var prev=bips[key]?bips[key].contagem:0;
@@ -930,7 +931,8 @@ function toggleNpPanel(){
 
 async function confirmarNaoPrevisto(){
   if(!pendCod)return;
-  var qty=parseInt(document.getElementById('qtyVal').value)||1;
+  var qtyRaw=document.getElementById('qtyVal').value;
+  var qty=qtyRaw===''?1:(parseInt(qtyRaw)||0);  // permite 0
   var desc=document.getElementById('npDesc').value.trim()||'Item nao previsto';
   naoPrevistos[pendCod]={contagem:qty,descricao:desc,ultimaBipagem:Date.now()};
   totB++;
@@ -1113,14 +1115,14 @@ function toggleCtrlForm(id){
   f.classList.toggle('open');
   if(f.classList.contains('open')){var i=f.querySelector('input[type=text]');if(i)setTimeout(function(){i.focus();},100);}
 }
-function adjCtrlQty(id,d){var el=document.getElementById(id);if(el)el.value=Math.max(1,(parseInt(el.value)||1)+d);}
+function adjCtrlQty(id,d){var el=document.getElementById(id);if(el)el.value=Math.max(0,(parseInt(el.value)||0)+d);}
 
 async function confirmarCtrl(key){
   var ctrlInpEl=document.getElementById('ctrlv_'+key);
   var qtyEl=document.getElementById('qty_'+key);
   if(!ctrlInpEl||!qtyEl)return;
   var ctrlVal=ctrlInpEl.value.trim();
-  var qty=parseInt(qtyEl.value)||1;
+  var qty=qtyEl.value===''?1:(parseInt(qtyEl.value)||0);  // permite 0
   var it=meuItens[key];if(!it)return;
   var esp=it.esperado||0,cls=qty===esp?'ok':'div';
   bips[key]={contagem:qty,ultimaBipagem:Date.now()};
