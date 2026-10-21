@@ -589,11 +589,15 @@ function preenchLocais(locs){
   var sessaoId=document.getElementById('inSessao').value;
   var ordenados=[...new Set(locs)].sort();
   // Filtrar locais ja encerrados por este separador nesta sessao
+  var enc=getSessoesEncerradas();
   var disponiveis=ordenados.filter(function(l){
-    return !localEncerrado(sessaoId,l);
+    var k=sessaoId+'~'+l;
+    return enc.indexOf(k)<0;
   });
+  // Mostrar quantos encerrados para debug
+  var nEnc=ordenados.length-disponiveis.length;
   if(!disponiveis.length){
-    s.innerHTML='<option value="">Todos os locais desta sessao ja foram encerrados</option>';
+    s.innerHTML='<option value="">Todos os locais concluidos ('+nEnc+' encerrados)</option>';
     s.disabled=true;chkEntry();return;
   }
   s.innerHTML='<option value="">-- Selecione o local --</option>'
@@ -1167,12 +1171,10 @@ async function excluirLancamento(idx){
   if(!h)return;
   if(!confirm('Excluir o lancamento de "'+h.prod+'" ('+h.cod+')?\nA contagem sera zerada para este item.'))return;
   var key=h.key||h.cod;
-  // Zerar bipagem no Firebase e na memoria
-  if(bips[key]){
-    delete bips[key];
-    var sp=PATH+'/sessoes/'+sid+'/separadores/'+encN(nome);
-    await fbP(sp+'/bipagens/'+key,null);
-  }
+  // Sempre deletar do Firebase (independente do estado local)
+  var sp=PATH+'/sessoes/'+sid+'/separadores/'+encN(nome);
+  await fbP(sp+'/bipagens/'+key,null);
+  if(bips[key])delete bips[key];
   // Remover do historico
   hist.splice(idx,1);
   totB=Math.max(0,totB-1);
