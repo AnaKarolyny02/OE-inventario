@@ -730,8 +730,11 @@ function minhasLocacoes(D) {
   if (pode('todasLocacoes')) return D.locList;
   const mine = new Set();
   for (const e of Object.values(S.eq || {})) if (e.membros && e.membros[S.me.uid] || e.supervisor === S.me.uid) Object.keys(e.locais || {}).forEach(l => mine.add(l));
+  // sem equipe com endereços neste inventário: pode contar qualquer endereço
+  if (!mine.size) return D.locList;
   return D.locList.filter(l => mine.has(l.lk));
 }
+const temEquipeAqui = () => Object.values(S.eq || {}).some(e => (e.membros && e.membros[S.me.uid] || e.supervisor === S.me.uid) && Object.keys(e.locais || {}).length);
 const invAtual = () => S.inv[S.invId] || null;
 const invAberto = () => invAtual() && invAtual().status !== 'encerrado';
 const nomeUser = uid => (S.users[uid] && S.users[uid].nome) || '—';
@@ -755,18 +758,19 @@ function meusEnderecos(invId) { const n = new Set(); for (const e of Object.valu
 function invsVisiveis() {
   const ids = Object.keys(S.inv).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
   if (S.perfil === 'admin' || S.perfil === 'supervisor') return ids;
-  return ids.filter(i => S.inv[i].status !== 'encerrado' && (pode('todasLocacoes') || meusEnderecos(i) > 0));
+  // contadores veem todos os inventários abertos; os da equipe dele aparecem primeiro
+  return ids.filter(i => S.inv[i].status !== 'encerrado').sort((a, b) => (meusEnderecos(b) > 0) - (meusEnderecos(a) > 0));
 }
 function trocarInv(id) { if (!id || id === S.invId) return; S.invId = id; LS.set('oe_inv_atual', id); sessionStorage.setItem('oe_inv_escolhido', '1'); S.loc = null; subscribeInv(); renderInvSel(); if (S.view) go(S.view); toast('Inventário: ' + S.inv[id].nome, 'info'); }
 function dlgEscolherInv(obrig) {
   const ids = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado');
   const m = modal({ title: `${ic('caixa')} Qual inventário você vai ${S.perfil === 'contador' ? 'contar' : 'acompanhar'}?`, body: `<div class="grid" style="gap:10px">${ids.map(i => { const v = S.inv[i], imp = v.ultimaImportacao || {}, me = meusEnderecos(i);
-      return `<button class="lc" data-i="${i}" style="text-align:left;width:100%;${i === S.invId ? 'border-color:var(--g)' : ''}"><div class="av" style="background:${avColor(i)};border-radius:12px">${ic('caixa')}</div><div class="grow" style="min-width:0"><div class="nm">${esc(v.nome)}</div><small>${imp.total ? fN(imp.total) + ' itens' : 'sem base importada'}${me ? ` · <b>${me} endereço(s) da sua equipe</b>` : ''}${imp.arquivo ? ' · base: ' + esc(imp.arquivo) : ''}</small></div>${i === S.invId ? '<span class="chip">atual</span>' : ic('prox')}</button>`; }).join('') || '<div class="empty">Nenhum inventário aberto para você.</div>'}</div>` });
+      return `<button class="lc" data-i="${i}" style="text-align:left;width:100%;${i === S.invId ? 'border-color:var(--g)' : ''}"><div class="av" style="background:${avColor(i)};border-radius:12px">${ic('caixa')}</div><div class="grow" style="min-width:0"><div class="nm">${esc(v.nome)}</div><small>${imp.total ? fN(imp.total) + ' itens' : 'sem base importada'}${me ? ` · <b>${me} endereço(s) da sua equipe</b>` : (S.perfil === 'contador' ? ' · todos os endereços liberados' : '')}${imp.arquivo ? ' · base: ' + esc(imp.arquivo) : ''}</small></div>${i === S.invId ? '<span class="chip">atual</span>' : ic('prox')}</button>`; }).join('') || '<div class="empty">Nenhum inventário aberto para você.</div>'}</div>` });
   $$('[data-i]', m.el).forEach(b => b.onclick = () => { m.close(); if (b.dataset.i === S.invId) sessionStorage.setItem('oe_inv_escolhido', '1'); else trocarInv(b.dataset.i); });
 }
 function escolherInv() {
   const ids = invsVisiveis();
-  if (S.invId && ids.includes(S.invId)) return false;
+  if (S.invId && ids.includes(S.invId) && (S.perfil !== 'contador' || sessionStorage.getItem('oe_inv_escolhido') || meusEnderecos(S.invId) || !ids.some(i => meusEnderecos(i)))) return false;
   const abertos = ids.filter(i => S.inv[i].status !== 'encerrado');
   const novo = abertos[0] || ids[0] || null;
   if (novo !== S.invId) { S.invId = novo; LS.set('oe_inv_atual', novo); return true; }
@@ -804,7 +808,7 @@ function startApp() {
     S.perfil = p.perfil; S.nome = p.nome;
     if (!started) { started = true; renderShell(); B.on('config/permissoes', v => { S.perms = v || {}; if (S.view) { renderNav(); } });
       let carregou = { inv: false, eq: false };
-      const pronto = () => { if (escolherInv() || !unsubInv.length) subscribeInv(); renderInvSel(); dirty();
+      const pronto = () => { if (!(carregou.inv && carregou.eq)) return; if (escolherInv() || !unsubInv.length) subscribeInv(); renderInvSel(); dirty();
         if (carregou.inv && carregou.eq && !carregou.perg) { carregou.perg = true; const abertos = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado'); if (abertos.length > 1 && !sessionStorage.getItem('oe_inv_escolhido')) setTimeout(() => dlgEscolherInv(), 300); } };
       B.on('equipes', v => { S.eqAll = v || {}; S.eq = S.eqAll[S.invId] || {}; carregou.eq = true; pronto(); });
       B.on('inventarios', v => { S.inv = v || {}; carregou.inv = true; pronto(); });
@@ -1093,7 +1097,7 @@ VIEWS.contagem = {
     if (!invAtual()) return semInventario(body);
     const D = compute(); const f = S.f.cnt;
     let locs = minhasLocacoes(D);
-    if (!locs.length) { body.innerHTML = `<div class="card empty">${ic('equipes')}<h3 style="justify-content:center">Nenhuma locação para você</h3><p>Você ainda não foi incluído em uma equipe com locações atribuídas. Fale com seu supervisor.</p></div>`; return; }
+    if (!locs.length) { body.innerHTML = `<div class="card empty">${ic('equipes')}<h3 style="justify-content:center">Nenhum endereço para você neste inventário</h3><p>No inventário <b>${esc((invAtual() || {}).nome || '')}</b> você ainda não está em uma equipe com endereços. Peça ao supervisor/administrador para incluir você em <b>Equipes</b>${invsVisiveis().length > 1 ? ' ou escolha outro inventário acima' : ''}.</p></div>`; return; }
     const tot = locs.length, dn = locs.filter(l => l.done).length;
     if (f.lq) { const q = fold(f.lq); locs = locs.filter(l => fold(l.local).includes(q) || l.itens.some(i => fold(i.cod) === q || fold(i.ref).includes(q))); }
     if (f.lshow === 'pend') locs = locs.filter(l => !l.done); if (f.lshow === 'done') locs = locs.filter(l => l.done);
@@ -1102,7 +1106,7 @@ VIEWS.contagem = {
     body.innerHTML = `
       <div class="card" style="margin:10px 0 4px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
         ${ring(myItems.length ? mc / myItems.length : 0, 64)}
-        <div class="grow"><div class="cond" style="font-size:22px;font-weight:700">${pode('todasLocacoes') ? 'Todas as locações' : 'Suas locações'}</div><div class="muted">${dn} de ${tot} locações finalizadas · ${mc} de ${myItems.length} itens contados</div></div>
+        <div class="grow"><div class="cond" style="font-size:22px;font-weight:700">${pode('todasLocacoes') || !temEquipeAqui() ? 'Todos os endereços' : 'Endereços da sua equipe'}</div><div class="muted">${dn} de ${tot} locações finalizadas · ${mc} de ${myItems.length} itens contados</div></div>
         ${!invAberto() ? `<span class="st st-div">${ic('cad')} Inventário encerrado</span>` : ''}
       </div>
       ${Object.entries(grp).map(([g, ls]) => `<div class="grp-t">${esc(g)}</div><div class="loc-grid">${ls.map(l => `
