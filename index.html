@@ -680,7 +680,7 @@ const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
   inv: {}, eqAll: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
-  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
+  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
 };
 document.documentElement.dataset.theme = S.theme;
@@ -695,10 +695,15 @@ function compute() {
   for (const [k, it] of Object.entries(S.itens || {})) {
     const c = S.cont[k]; const n = (c && c.n) || 0; const rounds = (c && c.c) || {};
     const last = n ? rounds['r' + n] : null; const rec = !!(c && c.rec);
-    let st = 'pend', q = null;
+    let st = 'pend', q = null, auto = false;
     if (rec) st = 'rec';
-    else if (last && last.q != null) { q = last.q; st = Math.abs(q - (it.est || 0)) < 1e-9 ? 'ok' : 'div'; }
-    const o = { k, ...it, est: it.est || 0, q, st, dif: q == null ? null : +(q - (it.est || 0)).toFixed(6), n, last, rec, rounds, eqs: lk2eq[it.lk] || [] };
+    else if (last && last.q != null) {
+      const bate = Math.abs(last.q - (it.est || 0)) < 1e-9;
+      if (bate) { q = last.q; st = 'ok'; }
+      else if (n === 1 && recAuto()) { st = 'rec'; auto = true; } // divergência na 1ª contagem → recontagem automática
+      else { q = last.q; st = 'div'; }
+    }
+    const o = { k, ...it, est: it.est || 0, q, st, auto, qAnt: last ? last.q : null, dif: q == null ? null : +(q - (it.est || 0)).toFixed(6), n, last, rec, rounds, eqs: lk2eq[it.lk] || [] };
     items.push(o); byKey[k] = o;
     let L = locs[it.lk];
     if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
@@ -806,7 +811,7 @@ function startApp() {
     if (!p || p.ativo === false) { B.signOut(); return; }
     const mudou = S.perfil && S.perfil !== p.perfil;
     S.perfil = p.perfil; S.nome = p.nome;
-    if (!started) { started = true; renderShell(); B.on('config/permissoes', v => { S.perms = v || {}; if (S.view) { renderNav(); } });
+    if (!started) { started = true; renderShell(); B.on('config/permissoes', v => { S.perms = v || {}; if (S.view) { renderNav(); } }); B.on('config/recontagemAuto', v => { S.recAuto = v !== false; dirty(); });
       let carregou = { inv: false, eq: false };
       const pronto = () => { if (!(carregou.inv && carregou.eq)) return; if (escolherInv() || !unsubInv.length) subscribeInv(); renderInvSel(); dirty();
         if (carregou.inv && carregou.eq && !carregou.perg) { carregou.perg = true; const abertos = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado'); if (abertos.length > 1 && !sessionStorage.getItem('oe_inv_escolhido')) setTimeout(() => dlgEscolherInv(), 300); } };
@@ -895,6 +900,7 @@ function dlgFirebaseCfg() {
 const NAV = [
   { id: 'painel', t: 'Painel', ic: 'painel', ok: () => pode('painel') },
   { id: 'contagem', t: 'Contagem', ic: 'contagem', ok: () => pode('contar') },
+  { id: 'recontagem', t: 'Recontagem', ic: 'recont', ok: () => pode('contar') },
   { id: 'conferencia', t: 'Divergências', ic: 'alerta', ok: () => pode('conferencia') },
   { id: 'enderecos', t: 'Endereços', ic: 'pin', ok: () => pode('enderecos') },
   { id: 'itens', t: 'Itens', ic: 'caixa', ok: () => pode('itens') },
@@ -943,7 +949,7 @@ function renderShell() {
 function renderNav() {
   const n = $('#nav'); if (!n) return;
   const sol = Object.keys(S.sol || {}).length;
-  n.innerHTML = NAV.filter(x => x.ok()).map(x => `<button class="nv ${S.view === x.id ? 'on' : ''}" data-v="${x.id}" title="${x.t}">${ic(x.ic)}<span>${x.t}</span>${x.id === 'usuarios' && sol ? `<i class="bdg">${sol}</i>` : ''}</button>`).join('');
+  n.innerHTML = NAV.filter(x => x.ok()).map(x => `<button class="nv ${S.view === x.id ? 'on' : ''}" data-v="${x.id}" title="${x.t}">${ic(x.ic)}<span>${x.t}</span>${x.id === 'usuarios' && sol ? `<i class="bdg">${sol}</i>` : ''}${x.id === 'recontagem' ? `<i class="bdg" id="bdgRec" style="${nRec() ? '' : 'display:none'}">${nRec()}</i>` : ''}</button>`).join('');
   $$('.nv', n).forEach(b => b.onclick = () => go(b.dataset.v));
 }
 function renderUserBits() {
@@ -967,7 +973,9 @@ function go(v) {
   VIEWS[v].mount(el);
   window.scrollTo(0, 0);
 }
+function nRec() { try { return S.loaded.itens && S.loaded.cont ? meusRec(compute()).length : 0; } catch { return 0; } }
 function refresh() {
+  const bd = $('#bdgRec'); if (bd) { const n = nRec(); bd.textContent = n; bd.style.display = n ? '' : 'none'; }
   if (!S.view || !$('#view')) return;
   detectarConclusoes();
   const v = VIEWS[S.view]; v.update && v.update();
@@ -1133,7 +1141,7 @@ VIEWS.contagem = {
         <div class="bar" style="margin:10px 0 12px;height:10px"><i id="cBar"></i></div>
         <div class="row">
           <div class="srch grow">${ic('busca')}<input class="inp" id="cq" placeholder="Código, descrição ou referência…" value="${esc(f.q)}"></div>
-          <div class="seg" id="csh">${[['pend', 'A contar'], ['todos', 'Todos'], ['feitos', 'Contados']].map(([v, t]) => `<button data-v="${v}" class="${f.show === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+          <div class="seg" id="csh">${[['pend', 'A contar'], ['rec', 'Recontar'], ['todos', 'Todos'], ['feitos', 'Contados']].map(([v, t]) => `<button data-v="${v}" class="${f.show === v ? 'on' : ''}">${t}</button>`).join('')}</div>
           ${pode('itemExtra') && invAberto() ? `<button class="btn sm" id="cExtra">${ic('mais')} Item fora da base</button>` : ''}
         </div>
       </div></div>
@@ -1147,7 +1155,8 @@ VIEWS.contagem = {
   visiveis(L) {
     const f = S.f.cnt; let its = L.itens;
     if (f.q) { const q = fold(f.q); its = its.filter(i => fold(i.cod).includes(q) || fold(i.desc).includes(q) || fold(i.ref).includes(q)); }
-    if (f.show === 'pend') its = its.filter(i => i.st === 'pend' || i.st === 'rec');
+    if (f.show === 'pend') its = its.filter(i => i.st === 'pend');
+    if (f.show === 'rec') its = its.filter(i => i.st === 'rec');
     if (f.show === 'feitos') its = its.filter(i => i.st === 'ok' || i.st === 'div');
     return its.slice().sort((a, b) => (b.st === 'rec') - (a.st === 'rec'));
   },
@@ -1163,17 +1172,17 @@ VIEWS.contagem = {
     $('#cPct').textContent = fP(L.pct, 0); $('#cCnt').textContent = `${L.cnt}/${L.tot} itens`;
     $('#cBar').style.width = L.pct * 100 + '%'; $('#cBar').style.background = L.done ? 'var(--ok)' : '';
   },
-  rowHtml(i) {
+  rowHtml(i, comLocal) {
     const verEst = pode('verEstoque'); const st = verEst ? i.st : (i.st === 'ok' || i.st === 'div' ? 'cnt' : i.st);
     const dis = !invAberto() ? 'disabled' : '';
     const val = i.st === 'rec' ? '' : (i.q != null ? String(i.q).replace('.', ',') : '');
     const hist = Object.keys(i.rounds || {}).length;
     return `<div class="it s-${st}" data-k="${esc(i.k)}">
-      ${i.st === 'rec' ? `<div class="recbn">${ic('recont')} Recontagem solicitada — conte novamente${hist ? ` (contagem anterior: ${fN((i.rounds['r' + i.n] || {}).q)})` : ''}</div>` : ''}
+      ${i.st === 'rec' ? `<div class="recbn">${ic('recont')} ${i.auto ? 'Divergência na 1ª contagem' : 'Recontagem solicitada'} — conte novamente${hist && S.perfil !== 'contador' ? ` (contagem anterior: ${fN((i.rounds['r' + i.n] || {}).q)} por ${esc((i.rounds['r' + i.n] || {}).nome || '')})` : ''}</div>` : ''}
       <div style="min-width:0">
         <div class="cd"><span class="mono">${esc(i.cod)}</span>${stB(st)}${i.extra ? '<span class="chip" style="color:var(--info)">fora da base</span>' : ''}</div>
         <div class="ds">${esc(i.desc)}</div>
-        <div class="meta"><span class="chip"><b>REF</b> ${esc(i.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(i.un || '—')}</span><span class="chip"><b>CONTROLE</b> ${esc(i.ctrl || '—')}</span></div>
+        <div class="meta">${comLocal ? `<span class="chip" style="border-color:var(--g)"><b>ENDEREÇO</b> ${esc(i.local)}</span>` : ''}<span class="chip"><b>REF</b> ${esc(i.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(i.un || '—')}</span><span class="chip"><b>CONTROLE</b> ${esc(i.ctrl || '—')}</span></div>
       </div>
       <div class="qbox">
         ${verEst ? `<div class="est">Sistema<b class="mono">${fN(i.est)}</b></div>` : ''}
@@ -1224,16 +1233,20 @@ async function salvarContagem(k, q, rowEl) {
   if (!invAberto()) { toast('Inventário encerrado: contagens bloqueadas', 'err'); return; }
   const D = compute(); const it = D.byKey[k]; if (!it) return;
   const L = D.locs[it.lk]; const estavaFeita = L.done;
-  const c = S.cont[k] || {}; let n = c.n || 0; if (!n || c.rec) n++;
+  const c = S.cont[k] || {}; let n = c.n || 0; const eraRec = it.st === 'rec'; if (!n || eraRec) n++;
+  const bate = Math.abs(q - it.est) < 1e-9; const novoSt = bate ? 'ok' : (n === 1 && recAuto() ? 'rec' : 'div');
   const base = `contagens/${S.invId}/${k}`;
   const upd = { [base + '/n']: n, [base + '/rec']: null, [`${base}/c/r${n}`]: { q, uid: S.me.uid, nome: S.nome, em: B.TS() } };
   if (rowEl && rowEl.contains(document.activeElement)) document.activeElement.blur();
   try { await B.update(upd); }
   catch (e) { toast(errMsg(e), 'err'); return; }
   if (navigator.vibrate) navigator.vibrate(15);
+  const ve = pode('verEstoque');
+  if (eraRec) toast(!ve ? 'Recontagem registrada' : bate ? `Recontagem bateu — ${it.cod} saiu da divergência` : `Divergência confirmada — ${it.cod} (${q - it.est > 0 ? '+' : ''}${fN(q - it.est)})`, bate || !ve ? 'ok' : 'err', 4000);
+  else if (novoSt === 'rec') toast(ve ? `Divergência em ${it.cod} — enviado para recontagem` : 'Item enviado para recontagem', 'info', 3500);
   // a locação ficou 100% com esta contagem?
   const restantes = L.itens.filter(i => i.k !== k && !(i.st === 'ok' || i.st === 'div')).length;
-  if (!estavaFeita && restantes === 0) {
+  if (!estavaFeita && restantes === 0 && novoSt !== 'rec') {
     myCelebrated.add(L.lk);
     B.set(`locStatus/${S.invId}/${L.lk}`, { em: B.TS(), uid: S.me.uid, nome: S.nome }).catch(() => {});
     setTimeout(() => celebrar(L.lk), 250);
@@ -1397,18 +1410,64 @@ function dlgHist(i) {
     ${i.rec ? `<p style="color:var(--rec);font-weight:600">Recontagem solicitada${S.cont[i.k] && S.cont[i.k].recPor ? ' por ' + esc(S.cont[i.k].recPor) : ''}.</p>` : ''}` });
 }
 
+/* ---------- Recontagem ---------- */
+const recAuto = () => S.recAuto !== false;
+function meusRec(D) { const locs = new Set(minhasLocacoes(D).map(l => l.lk)); return D.items.filter(i => i.st === 'rec' && locs.has(i.lk)); }
+VIEWS.recontagem = {
+  mount(el) {
+    const f = S.f.rec;
+    el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row">
+        <div class="grow" style="min-width:220px"><div class="cond" style="font-size:22px;font-weight:700">${ic('recont')} Itens para recontar</div><div class="muted" style="font-size:13px">${recAuto() ? 'Toda divergência na 1ª contagem vem automaticamente para cá.' : 'Itens enviados para recontagem pelo supervisor.'} Se a recontagem bater com o sistema, o item sai da divergência.</div></div>
+        <div class="srch" style="flex:1;min-width:200px">${ic('busca')}<input class="inp" id="rq" placeholder="Código, descrição, referência…" value="${esc(f.q)}"></div>
+        <select class="inp" id="rLoc" style="width:auto"></select>
+      </div></div><div class="kpis" id="rK"></div><div id="rB"></div>`;
+    $('#rq').oninput = e => { f.q = e.target.value; this.update(true); };
+    $('#rLoc').onchange = e => { f.loc = e.target.value; this.update(true); };
+    this.update(true);
+  },
+  update(force) {
+    const b = $('#rB'); if (!b) return; if (!invAtual()) return semInventario(b);
+    if (!force && b.contains(document.activeElement)) { this._pend = true; return; }
+    const D = compute(), f = S.f.rec, ve = verEst();
+    let its = meusRec(D);
+    const locsRec = [...new Set(its.map(i => i.lk))].map(lk => D.locs[lk]).sort((a, c) => natCmp(a.local, c.local));
+    $('#rLoc').innerHTML = `<option value="">Todos os endereços (${locsRec.length})</option>` + locsRec.map(l => `<option value="${esc(l.lk)}" ${f.loc === l.lk ? 'selected' : ''}>${esc(l.local)} (${l.rec})</option>`).join('');
+    const recont = D.items.filter(i => i.n >= 2); const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    $('#rK').innerHTML = `
+      <div class="kpi hero"><div class="k-l">${ic('recont')} Aguardando recontagem</div><div class="k-v mono">${fN(its.length)}</div><div class="k-s">em ${locsRec.length} endereço(s)</div></div>
+      <div class="kpi"><div class="k-l">${ic('hist')} Recontados</div><div class="k-v mono">${fN(recont.filter(i => i.st === 'ok' || i.st === 'div').length)}</div><div class="k-s">${fN(recont.filter(i => i.last && i.last.em >= hoje.getTime()).length)} hoje</div></div>
+      ${ve ? `<div class="kpi"><div class="k-l">${ic('ok')} Bateram na recontagem</div><div class="k-v mono" style="color:var(--ok)">${fN(recont.filter(i => i.st === 'ok').length)}</div><div class="k-s">saíram da divergência</div></div>
+      <div class="kpi"><div class="k-l">${ic('alerta')} Divergência confirmada</div><div class="k-v mono" style="color:var(--div)">${fN(recont.filter(i => i.st === 'div').length)}</div><div class="k-s">diferença mantida após recontar</div></div>` : ''}`;
+    if (f.q) { const q = fold(f.q); its = its.filter(i => fold(i.cod).includes(q) || fold(i.desc).includes(q) || fold(i.ref).includes(q)); }
+    if (f.loc) its = its.filter(i => i.lk === f.loc);
+    if (!its.length) { b.innerHTML = `<div class="card empty">${ic('ok')}<h3 style="justify-content:center">Nenhum item para recontar</h3><div>${f.q || f.loc ? 'Nada neste filtro.' : 'Tudo em dia por aqui.'}</div></div>`; return; }
+    const grp = {}; its.sort(ordLoc).forEach(i => (grp[i.lk] = grp[i.lk] || []).push(i));
+    b.innerHTML = Object.entries(grp).map(([lk, arr]) => `<div class="grp-t">${ic('pin')} ${esc(D.locs[lk].local)} <span style="font-family:var(--font);font-size:12.5px;text-transform:none;letter-spacing:0">${arr.length} item(ns)</span></div><div class="items">${arr.map(i => VIEWS.contagem.rowHtml(i, true)).join('')}</div>`).join('');
+    VIEWS.contagem.bind(b);
+    this._pend = false;
+  }
+};
+
 /* ---------- Endereços ---------- */
 const verEst = () => S.perfil !== 'contador' || pode('verEstoque');
 const SIT = { nao: 'Não iniciado', and: 'Em andamento', fin: 'Finalizado' };
 const sitDe = l => l.done ? 'fin' : (l.cnt || l.rec) ? 'and' : 'nao';
-function specEnderecos(locs, filtroTx) {
+function specEnderecos(locs, filtroTx, det = true) {
   const tot = locs.reduce((s, l) => s + l.tot, 0), cnt = locs.reduce((s, l) => s + l.cnt, 0), ok = locs.reduce((s, l) => s + l.ok, 0), div = locs.reduce((s, l) => s + l.div, 0);
   const fin = l => (S.ls[l.lk] && S.ls[l.lk].em) || (l.done ? l.last : null);
-  return { titulo: 'Relatório de Endereços', sub: `Posição em ${fDT(Date.now())}${filtroTx ? ' · Filtro: ' + filtroTx : ''}`, land: true,
+  const sp = { titulo: 'Relatório de Endereços', sub: `Posição em ${fDT(Date.now())}${filtroTx ? ' · Filtro: ' + filtroTx : ''}`, land: true,
     kpis: [['Endereços', locs.length], ['Finalizados', locs.filter(l => l.done).length], ['Em andamento', locs.filter(l => sitDe(l) === 'and').length], ['Não iniciados', locs.filter(l => sitDe(l) === 'nao').length], ['Itens', tot], ['Progresso', tot ? cnt / tot : 0, 'pct']],
     secoes: [{ t: 'Endereços', cols: [{ h: 'Endereço', w: 24, xw: 14 }, { h: 'Cód. local', w: 22, xw: 12 }, { h: 'Grupo', w: 20, xw: 12 }, { h: 'Equipe', xw: 18 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'Contados', w: 16, xw: 9, num: 1 }, { h: '% Contado', w: 17, xw: 10, pct: 1 }, { h: 'Divergentes', w: 18, xw: 10, num: 1 }, { h: 'Recontagem', w: 18, xw: 10, num: 1 }, { h: 'Acuracidade', w: 18, xw: 11, pct: 1 }, { h: 'Situação', w: 20, xw: 12 }, { h: 'Finalizado em', w: 27, xw: 16 }],
       rows: locs.map(l => [l.local, l.codLocal || '', l.grp, nomeEqs(l.eqs), l.tot, l.cnt, l.pct, l.div, l.rec, l.cnt ? l.ok / l.cnt : null, SIT[sitDe(l)], l.done && fin(l) ? fDT(fin(l)) : '']),
       tot: ['Total', '', '', '', tot, cnt, tot ? cnt / tot : 0, div, locs.reduce((s, l) => s + l.rec, 0), cnt ? ok / cnt : null, '', ''] }] };
+  if (det) {
+    const ve = verEst(); const campos = ve ? ['cod', 'desc', 'ref', 'un', 'ctrl', 'est', 'q', 'dif', 'st', 'quem'] : ['cod', 'desc', 'ref', 'un', 'ctrl', 'q', 'st', 'quem'];
+    const resumo = sp.secoes[0]; resumo.t = 'Resumo dos endereços';
+    sp.secoes.push(...locs.map(l => ({ t: `${l.local}  ·  ${l.cnt}/${l.tot} contados · ${l.div} divergente(s)${l.rec ? ' · ' + l.rec + ' em recontagem' : ''} · ${SIT[sitDe(l)]}`, ficha: false, bloco: true, ...tabItens(l.itens, campos) })));
+    const all = locs.flatMap(l => l.itens);
+    sp.xlsSecoes = [resumo, { t: 'Itens por endereço', ...tabItens(all, ['local', ...campos, 'em', 'n']) }];
+  }
+  return sp;
 }
 VIEWS.enderecos = {
   mount(el) {
@@ -1417,6 +1476,7 @@ VIEWS.enderecos = {
         <div class="srch grow">${ic('busca')}<input class="inp" id="eq_" placeholder="Buscar endereço ou código do local…" value="${esc(f.q)}"></div>
         <select class="inp" id="eSt" style="width:auto"><option value="">Todas as situações</option>${Object.entries(SIT).map(([k, t]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${t}</option>`).join('')}<option value="div" ${f.st === 'div' ? 'selected' : ''}>Com divergência</option><option value="semeq" ${f.st === 'semeq' ? 'selected' : ''}>Sem equipe</option></select>
         <select class="inp" id="eGrp" style="width:auto"></select><select class="inp" id="eEq" style="width:auto"></select>
+        <label class="chk" title="Inclui, abaixo do resumo, os itens de cada endereço (código, descrição, referência, UN, controle, quantidades)"><input type="checkbox" id="eDet" ${f.det ? 'checked' : ''}> Detalhar itens</label>
         ${pode('relatorios') ? `<button class="btn" id="eP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="eX">${ic('download')} Excel</button>` : ''}
       </div></div><div class="kpis" id="eK"></div><div class="card" style="padding:0" id="eB"></div>`;
     $('#eq_').oninput = e => { f.q = e.target.value; this.update(); };
@@ -1424,8 +1484,9 @@ VIEWS.enderecos = {
     $('#eGrp').onchange = e => { f.grp = e.target.value; this.update(); };
     $('#eEq').onchange = e => { f.eq = e.target.value; this.update(); };
     const desc = () => [f.st && ($('#eSt').selectedOptions[0] || {}).text, f.grp && 'Grupo ' + f.grp, f.eq && 'Equipe ' + (S.eq[f.eq] || {}).nome, f.q && 'Busca "' + f.q + '"'].filter(Boolean).join(', ');
-    const p = $('#eP'); if (p) p.onclick = () => exportar(specEnderecos(this.lista(), desc()), 'pdf', null, p);
-    const x = $('#eX'); if (x) x.onclick = () => exportar(specEnderecos(this.lista(), desc()), 'xls', null, x);
+    $('#eDet').onchange = e => { f.det = e.target.checked; };
+    const p = $('#eP'); if (p) p.onclick = () => exportar(specEnderecos(this.lista(), desc(), f.det), 'pdf', null, p);
+    const x = $('#eX'); if (x) x.onclick = () => exportar(specEnderecos(this.lista(), desc(), f.det), 'xls', null, x);
     this.update();
   },
   lista() {
@@ -1698,10 +1759,13 @@ VIEWS.permissoes = {
         </tbody></table>
         <p class="muted" style="font-size:12.5px;margin-bottom:0">Desligar "Ver quantidade do sistema" deixa a contagem <b>cega</b> para aquele perfil (recomendado para evitar contagem "de olho" no sistema).</p>
       </div>
+      <div class="grid" style="align-content:start"><div class="card"><h3>${ic('recont')} Recontagem automática</h3>
+        <div class="row"><span class="grow">Enviar para recontagem todo item que divergir na 1ª contagem. Se a recontagem bater, o item fica OK; se não, a divergência é confirmada.</span><label class="switch"><input type="checkbox" id="pRecAuto" ${recAuto() ? 'checked' : ''}><span></span></label></div></div>
       <div class="card" style="border-left:4px solid var(--r)"><h3>${ic('cad')} Exclusivo de administradores</h3>
         <p class="muted" style="margin-top:0">Estas ações não podem ser liberadas para outros perfis. Também estão bloqueadas nas regras de segurança do Firebase (<code>database.rules.json</code>), então nem uma chamada direta ao banco consegue fazê-las.</p>
         ${SO_ADMIN.map(([, t]) => `<div class="row" style="padding:8px 0;border-bottom:1px dashed var(--line)"><span class="grow">${t}</span><span class="role role-admin">admin</span></div>`).join('')}
-      </div></div>`;
+      </div></div></div>`;
+    $('#pRecAuto', el).onchange = async e => { try { await B.set('config/recontagemAuto', e.target.checked); toast(e.target.checked ? 'Recontagem automática ligada' : 'Recontagem automática desligada'); } catch (er) { toast(errMsg(er), 'err'); e.target.checked = !e.target.checked; } };
     $$('input[data-p]', el).forEach(x => x.onchange = async () => { try { await B.set(`config/permissoes/${x.dataset.p}/${x.dataset.a}`, x.checked); toast('Permissão atualizada'); } catch (e) { toast(errMsg(e), 'err'); x.checked = !x.checked; } });
   }
 };
@@ -1911,17 +1975,18 @@ const REL = [
   ['divergencias', 'Divergências', 'Itens com diferença entre sistema e físico: faltas, sobras, dif. % e totais.', 'alerta', 1],
   ['contados', 'Itens contados', 'Todos os itens já contados: sistema x físico, diferença, status, contador e horário.', 'ok', 0],
   ['pendentes', 'Itens pendentes', 'O que ainda falta contar ou recontar, por locação e equipe.', 'rel', 1],
-  ['locacoes', 'Resumo por locação', 'Progresso, divergências, acuracidade e data de finalização de cada locação.', 'pin', 0],
+  ['locacoes', 'Resumo por endereço', 'Progresso, divergências e acuracidade de cada endereço, com os itens detalhados (código, descrição, referência, UN, controle e quantidades).', 'pin', 0],
+  ['recontagem', 'Recontagens', '1ª contagem x recontagem de cada item: o que bateu, o que ficou divergente e o que ainda aguarda.', 'recont', 0],
   ['locacao', 'Contagem por locação', 'Itens de cada locação com sistema, contado e status. Também gera ficha em branco para contar no papel.', 'contagem', 1],
   ['produtividade', 'Produtividade', 'Desempenho por contador e por equipe: contagens, divergências, horário e ritmo.', 'trofeu', 1],
   ['conferencia', 'Conferência completa', 'A base inteira do inventário com o resultado da contagem de cada item.', 'caixa', 0]
 ];
-const relOpts = () => ({ grp: ($('#rGrp') || {}).value || '', eq: ($('#rEq') || {}).value || '', est: $('#rEst') ? $('#rEst').checked : true });
+const relOpts = () => ({ grp: ($('#rGrp') || {}).value || '', eq: ($('#rEq') || {}).value || '', est: $('#rEst') ? $('#rEst').checked : true, det: $('#rDet') ? $('#rDet').checked : true });
 VIEWS.relatorios = {
   mount(el) {
     el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row"><b class="grow">Filtros aplicados aos relatórios e exportações</b>
       <select class="inp" id="rGrp" style="width:auto"></select><select class="inp" id="rEq" style="width:auto"></select>
-      <label class="chk"><input type="checkbox" id="rEst" checked> Mostrar estoque do sistema</label></div></div>
+      <label class="chk"><input type="checkbox" id="rEst" checked> Mostrar estoque do sistema</label><label class="chk"><input type="checkbox" id="rDet" checked> Detalhar itens por endereço</label></div></div>
       <div class="grid g3" id="rCards">${REL.map(([id, t, d, i, ver]) => `<div class="card" style="display:flex;flex-direction:column"><h3>${ic(i)} ${t}</h3><p class="muted" style="margin:0 0 14px;flex:1">${d}</p>
         <div class="row">${ver ? `<button class="btn sm" data-v="${id}" title="Visualizar e imprimir">${ic('olho')} Visualizar</button>` : ''}
         <button class="btn sm pri" data-pdf="${id}">${ic('download')} PDF</button>
@@ -1958,7 +2023,7 @@ const nomeEqs = ids => ids.map(i => (S.eq[i] || {}).nome).filter(Boolean).join('
 const codV = c => isNaN(+c) || c === '' ? c : +c;
 // colunas: h=título, w=largura mm no PDF, xw=largura Excel, num, pct, dif, st
 const CI = {
-  local: { h: 'Locação', w: 21, xw: 14 }, cod: { h: 'Código', w: 13, xw: 10 }, desc: { h: 'Descrição', xw: 52 }, ref: { h: 'Referência', w: 19, xw: 14 },
+  local: { h: 'Endereço', w: 21, xw: 14 }, cod: { h: 'Código', w: 13, xw: 10 }, desc: { h: 'Descrição', xw: 52 }, ref: { h: 'Referência', w: 19, xw: 14 },
   un: { h: 'UN', w: 8, xw: 5 }, ctrl: { h: 'Controle', w: 14, xw: 10 }, est: { h: 'Sistema', w: 15, xw: 10, num: 1 }, q: { h: 'Contado', w: 15, xw: 10, num: 1 },
   dif: { h: 'Dif.', w: 14, xw: 10, num: 1, dif: 1 }, difp: { h: 'Dif. %', w: 13, xw: 9, pct: 1 }, st: { h: 'Status', w: 18, xw: 12, st: 1 },
   quem: { h: 'Contador', w: 24, xw: 18 }, em: { h: 'Data/hora', w: 24, xw: 16 }, n: { h: 'Cont.', w: 9, xw: 6 }, eq: { h: 'Equipe', w: 22, xw: 16 }
@@ -1995,12 +2060,17 @@ function specRel(tipo, o) {
     const its = items.slice().sort(ordLoc);
     return { titulo: 'Conferência Completa do Inventário', sub, land: true, kpis: kBase, secoes: [{ t: 'Conferência', ...tabItens(its, tira(['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'est', 'q', 'dif', 'st', 'quem', 'em', 'eq'])) }] };
   }
-  if (tipo === 'locacoes') {
-    const fin = l => (S.ls[l.lk] && S.ls[l.lk].em) || (l.done ? l.last : null);
-    return { titulo: 'Resumo por Locação', sub, land: true, kpis: [['Locações', K.locTot], ['Finalizadas', K.locDone], ['Progresso', K.prog, 'pct'], ['Acuracidade itens', K.acItem, 'pct'], ['Divergentes', K.div], ['Pendentes', K.pend]],
-      secoes: [{ t: 'Locações', cols: [{ h: 'Locação', w: 24, xw: 14 }, { h: 'Grupo', w: 20, xw: 12 }, { h: 'Equipe', xw: 18 }, { h: 'Itens', w: 14, xw: 7, num: 1 }, { h: 'Contados', w: 16, xw: 9, num: 1 }, { h: '% Contado', w: 18, xw: 10, pct: 1 }, { h: 'OK', w: 12, xw: 6, num: 1 }, { h: 'Divergentes', w: 19, xw: 10, num: 1 }, { h: 'Recontagem', w: 19, xw: 10, num: 1 }, { h: 'Acuracidade', w: 19, xw: 11, pct: 1 }, { h: 'Situação', w: 20, xw: 12 }, { h: 'Finalizada em', w: 28, xw: 16 }],
-        rows: locs.map(l => [l.local, l.grp, nomeEqs(l.eqs), l.tot, l.cnt, l.pct, l.ok, l.div, l.rec, l.cnt ? l.ok / l.cnt : null, l.done ? 'Finalizada' : l.cnt ? 'Em andamento' : 'Não iniciada', l.done && fin(l) ? fDT(fin(l)) : '']),
-        tot: ['Total', '', '', K.tot, K.cnt, K.prog, K.ok, K.div, K.rec, K.acItem, `${K.locDone}/${K.locTot} finalizadas`, ''] }] };
+  if (tipo === 'locacoes') { const sp = specEnderecos(locs, fx, o.det !== false); sp.titulo = 'Resumo por Endereço'; return sp; }
+  if (tipo === 'recontagem') {
+    const its = items.filter(i => i.n >= 2 || i.st === 'rec').sort(ordLoc);
+    const r = (i, n) => (i.rounds || {})['r' + n] || null;
+    const res = i => i.st === 'rec' ? 'Aguardando recontagem' : i.st === 'ok' ? 'Bateu na recontagem' : 'Divergência confirmada';
+    const cols = [{ h: 'Endereço', w: 21, xw: 14 }, { h: 'Código', w: 13, xw: 10 }, { h: 'Descrição', xw: 46 }, { h: 'Referência', w: 18, xw: 14 }, { h: 'UN', w: 8, xw: 5 }, { h: 'Controle', w: 14, xw: 10 }];
+    if (est) cols.push({ h: 'Sistema', w: 14, xw: 10, num: 1 });
+    cols.push({ h: '1ª contagem', w: 17, xw: 11, num: 1 }, { h: 'Recontagem', w: 17, xw: 11, num: 1 }); if (est) cols.push({ h: 'Dif. final', w: 15, xw: 10, num: 1, dif: 1 });
+    cols.push({ h: 'Resultado', w: 30, xw: 22 }, { h: 'Contou / Recontou', w: 34, xw: 26 });
+    const rows = its.map(i => { const a = r(i, 1), z = i.n >= 2 ? r(i, i.n) : null; const row = [i.local, codV(i.cod), i.desc, i.ref || '', i.un, i.ctrl || '']; if (est) row.push(i.est); row.push(a ? a.q : null, z ? z.q : null); if (est) row.push(i.st === 'rec' ? null : i.dif); row.push(res(i), [a && a.nome, z && z.nome].filter(Boolean).join(' / ')); return row; });
+    return { titulo: 'Relatório de Recontagens', sub, land: true, sig: true, kpis: [['Itens recontados', its.filter(i => i.st !== 'rec').length], ['Aguardando', its.filter(i => i.st === 'rec').length], ['Bateram', its.filter(i => i.st === 'ok').length], ['Div. confirmadas', its.filter(i => i.st === 'div').length], ['Acuracidade itens', K.acItem, 'pct']], secoes: [{ t: 'Recontagens', cols, rows }] };
   }
   if (tipo === 'locacao' || tipo === 'ficha') {
     const ficha = tipo === 'ficha';
@@ -2076,7 +2146,7 @@ async function gerarPDF(sp) {
     if (sp.quebra && si > 0) { doc.addPage(); y = TOPO + 2; }
     if (y > H - 35) { doc.addPage(); y = TOPO + 2; }
     if (secoes.length > 1 || sp.quebra) {
-      if (s.ficha || sp.quebra) { doc.setFillColor(229, 244, 232); doc.rect(M, y, W - 2 * M, 7, 'F'); doc.setFillColor(...VERDE2); doc.rect(M, y, 1.2, 7, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(20, 32, 26); doc.text(s.t, M + 3.5, y + 4.8); y += 9; }
+      if (s.ficha || s.bloco || sp.quebra) { doc.setFillColor(229, 244, 232); doc.rect(M, y, W - 2 * M, 7, 'F'); doc.setFillColor(...VERDE2); doc.rect(M, y, 1.2, 7, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(20, 32, 26); doc.text(s.t, M + 3.5, y + 4.8); y += 9; }
       else { doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...VERDE); doc.text(s.t.toUpperCase(), M, y + 4); doc.setDrawColor(...VERDE2); doc.setLineWidth(.5); doc.line(M, y + 5.6, W - M, y + 5.6); y += 8; }
     }
     if (!s.rows.length) { doc.setFont('helvetica', 'italic'); doc.setFontSize(9); doc.setTextColor(110); doc.text('Nenhum registro.', M, y + 4); y += 10; return; }
@@ -2132,7 +2202,7 @@ async function gerarExcel(sp) {
     sp.kpis.forEach((k, ix) => { if (k[2] === 'pct') { const c = ws[XLSX.utils.encode_cell({ r: 6 + ix, c: 1 })]; if (c && typeof c.v === 'number') c.z = '0.0%'; } });
     XLSX.utils.book_append_sheet(wb, ws, nomeAba('Resumo'));
   }
-  const secs = sp.xlsFlat ? [sp.xlsFlat] : sp.secoes;
+  const secs = sp.xlsSecoes || (sp.xlsFlat ? [sp.xlsFlat] : sp.secoes);
   for (const s of secs) {
     const aoa = [...topo(secs.length > 1 ? s.t : ''), s.cols.map(c => c.h), ...s.rows.map(r => r.map(v => v == null ? '' : v))];
     if (s.tot) aoa.push(s.tot.map(v => v == null ? '' : v));
