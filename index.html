@@ -530,14 +530,13 @@ function toast(msg, type = 'ok', ms = 3600) {
   $('#toasts').appendChild(t);
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, ms);
 }
-function modal({ title, body, foot = '', wide = false, onClose }) {
+function modal({ title, body, foot = '', wide = false, onClose, fixo = false }) {
   const bg = document.createElement('div'); bg.className = 'mdl-bg';
-  bg.innerHTML = `<div class="mdl ${wide ? 'wide' : ''}"><div class="mdl-h"><h3>${title}</h3><button class="icb" data-x>${ic('x')}</button></div><div class="mdl-b">${body}</div>${foot ? `<div class="mdl-f">${foot}</div>` : ''}</div>`;
+  bg.innerHTML = `<div class="mdl ${wide ? 'wide' : ''}"><div class="mdl-h"><h3>${title}</h3>${fixo ? '' : `<button class="icb" data-x>${ic('x')}</button>`}</div><div class="mdl-b">${body}</div>${foot ? `<div class="mdl-f">${foot}</div>` : ''}</div>`;
   const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  const onKey = e => { if (e.key === 'Escape' && !fixo) close(); };
   document.addEventListener('keydown', onKey);
-  bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
-  $('[data-x]', bg).onclick = close;
+  if (!fixo) { bg.addEventListener('mousedown', e => { if (e.target === bg) close(); }); $('[data-x]', bg).onclick = close; }
   document.body.appendChild(bg);
   return { el: bg, close };
 }
@@ -768,9 +767,12 @@ function invsVisiveis() {
 }
 function trocarInv(id) { if (!id || id === S.invId) return; S.invId = id; LS.set('oe_inv_atual', id); sessionStorage.setItem('oe_inv_escolhido', '1'); S.loc = null; subscribeInv(); renderInvSel(); if (S.view) go(S.view); toast('Inventário: ' + S.inv[id].nome, 'info'); }
 function dlgEscolherInv(obrig) {
-  const ids = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado');
-  const m = modal({ title: `${ic('caixa')} Qual inventário você vai ${S.perfil === 'contador' ? 'contar' : 'acompanhar'}?`, body: `<div class="grid" style="gap:10px">${ids.map(i => { const v = S.inv[i], imp = v.ultimaImportacao || {}, me = meusEnderecos(i);
-      return `<button class="lc" data-i="${i}" style="text-align:left;width:100%;${i === S.invId ? 'border-color:var(--g)' : ''}"><div class="av" style="background:${avColor(i)};border-radius:12px">${ic('caixa')}</div><div class="grow" style="min-width:0"><div class="nm">${esc(v.nome)}</div><small>${imp.total ? fN(imp.total) + ' itens' : 'sem base importada'}${me ? ` · <b>${me} endereço(s) da sua equipe</b>` : (S.perfil === 'contador' ? ' · todos os endereços liberados' : '')}${imp.arquivo ? ' · base: ' + esc(imp.arquivo) : ''}</small></div>${i === S.invId ? '<span class="chip">atual</span>' : ic('prox')}</button>`; }).join('') || '<div class="empty">Nenhum inventário aberto para você.</div>'}</div>` });
+  if ($('#dlgInv')) return;
+  const ids = invsVisiveis();
+  if (!ids.length) return;
+  const m = modal({ fixo: !!obrig, title: `${ic('caixa')} Qual inventário você vai ${S.perfil === 'contador' ? 'contar' : 'acompanhar'}?`, body: `<div class="grid" style="gap:10px">${ids.map(i => { const v = S.inv[i], imp = v.ultimaImportacao || {}, me = meusEnderecos(i);
+      return `<button class="lc" data-i="${i}" style="text-align:left;width:100%;${i === S.invId ? 'border-color:var(--g)' : ''}"><div class="av" style="background:${avColor(i)};border-radius:12px">${ic('caixa')}</div><div class="grow" style="min-width:0"><div class="nm">${esc(v.nome)}</div><small>${imp.total ? fN(imp.total) + ' itens' : 'sem base importada'}${me ? ` · <b>${me} endereço(s) da sua equipe</b>` : (S.perfil === 'contador' ? ' · todos os endereços liberados' : '')}${imp.arquivo ? ' · base: ' + esc(imp.arquivo) : ''}</small></div>${S.inv[i].status === 'encerrado' ? '<span class="st st-div">encerrado</span>' : ''}${i === S.invId ? '<span class="chip">último usado</span>' : ic('prox')}</button>`; }).join('')}</div>` });
+  m.el.id = 'dlgInv';
   $$('[data-i]', m.el).forEach(b => b.onclick = () => { m.close(); if (b.dataset.i === S.invId) sessionStorage.setItem('oe_inv_escolhido', '1'); else trocarInv(b.dataset.i); });
 }
 function escolherInv() {
@@ -814,7 +816,7 @@ function startApp() {
     if (!started) { started = true; renderShell(); B.on('config/permissoes', v => { S.perms = v || {}; if (S.view) { renderNav(); } }); B.on('config/recontagemAuto', v => { S.recAuto = v !== false; dirty(); });
       let carregou = { inv: false, eq: false };
       const pronto = () => { if (!(carregou.inv && carregou.eq)) return; if (escolherInv() || !unsubInv.length) subscribeInv(); renderInvSel(); dirty();
-        if (carregou.inv && carregou.eq && !carregou.perg) { carregou.perg = true; const abertos = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado'); if (abertos.length > 1 && !sessionStorage.getItem('oe_inv_escolhido')) setTimeout(() => dlgEscolherInv(), 300); } };
+        if (!carregou.perg) { carregou.perg = true; sessionStorage.removeItem('oe_inv_escolhido'); setTimeout(() => dlgEscolherInv(true), 300); } };
       B.on('equipes', v => { S.eqAll = v || {}; S.eq = S.eqAll[S.invId] || {}; carregou.eq = true; pronto(); });
       B.on('inventarios', v => { S.inv = v || {}; carregou.inv = true; pronto(); });
     } else if (mudou) { renderShell(); }
