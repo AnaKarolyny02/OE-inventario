@@ -705,13 +705,13 @@ function compute() {
     const o = { k, ...it, est: it.est || 0, q, st, auto, qAnt: last ? last.q : null, dif: q == null ? null : +(q - (it.est || 0)).toFixed(6), n, last, rec, rounds, eqs: lk2eq[it.lk] || [] };
     items.push(o); byKey[k] = o;
     let L = locs[it.lk];
-    if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
+    if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, recC: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
     L.itens.push(o); L.tot++;
     if (st === 'ok' || st === 'div') L.cnt++;
-    if (st === 'ok') L.ok++; if (st === 'div') L.div++; if (st === 'rec') L.rec++;
+    if (st === 'ok') L.ok++; if (st === 'div') L.div++; if (st === 'rec') { L.rec++; if (n >= 1) L.recC++; }
     for (const r of Object.values(rounds)) if (r && r.em) { L.first = Math.min(L.first, r.em); L.last = Math.max(L.last, r.em); }
   }
-  for (const L of Object.values(locs)) { L.pct = L.tot ? L.cnt / L.tot : 0; L.done = L.tot > 0 && L.cnt === L.tot; L.itens.sort((a, b) => natCmp(a.desc, b.desc)); }
+  for (const L of Object.values(locs)) { L.aval = L.ok + L.div + L.recC; L.acc = L.aval ? L.ok / L.aval : null; L.pct = L.tot ? L.cnt / L.tot : 0; L.done = L.tot > 0 && L.cnt === L.tot; L.itens.sort((a, b) => natCmp(a.desc, b.desc)); }
   const locList = Object.values(locs).sort((a, b) => natCmp(a.local, b.local));
   C = { v: VER, items, byKey, locs, locList, inv, lk2eq };
   return C;
@@ -720,10 +720,12 @@ function kpis(items, locList) {
   const tot = items.length, cnt = items.filter(i => i.st === 'ok' || i.st === 'div');
   const ok = cnt.filter(i => i.st === 'ok').length, div = cnt.length - ok;
   const rec = items.filter(i => i.st === 'rec').length;
-  const sEst = cnt.reduce((s, i) => s + Math.abs(i.est), 0), sDif = cnt.reduce((s, i) => s + Math.abs(i.dif), 0);
+  const recC = items.filter(i => i.st === 'rec' && i.n >= 1); // divergiram e aguardam recontagem: contam como erro até serem recontados
+  const aval = cnt.length + recC.length;
+  const sEst = cnt.reduce((s, i) => s + Math.abs(i.est), 0) + recC.reduce((s, i) => s + Math.abs(i.est), 0), sDif = cnt.reduce((s, i) => s + Math.abs(i.dif), 0) + recC.reduce((s, i) => s + Math.abs((i.qAnt ?? i.est) - i.est), 0);
   const sobra = cnt.filter(i => i.dif > 0).length, falta = cnt.filter(i => i.dif < 0).length;
   const done = locList.filter(l => l.done).length;
-  return { tot, cnt: cnt.length, ok, div, rec, pend: tot - cnt.length - rec, prog: tot ? cnt.length / tot : 0, acItem: cnt.length ? ok / cnt.length : null, acQtd: sEst ? Math.max(0, 1 - sDif / sEst) : (cnt.length ? 1 : null), sobra, falta, locTot: locList.length, locDone: done, sDif };
+  return { tot, cnt: cnt.length, ok, div, rec, pend: tot - cnt.length - rec, prog: tot ? cnt.length / tot : 0, acItem: aval ? ok / aval : null, acQtd: sEst ? Math.max(0, 1 - sDif / sEst) : (aval ? 1 : null), recC: recC.length, aval, sobra, falta, locTot: locList.length, locDone: done, sDif };
 }
 function eventos() {
   const ev = [];
@@ -741,6 +743,7 @@ function minhasLocacoes(D) {
 const temEquipeAqui = () => Object.values(S.eq || {}).some(e => (e.membros && e.membros[S.me.uid] || e.supervisor === S.me.uid) && Object.keys(e.locais || {}).length);
 const invAtual = () => S.inv[S.invId] || null;
 const invAberto = () => invAtual() && invAtual().status !== 'encerrado';
+const eqOrd = () => Object.entries(S.eq || {}).sort((a, b) => natCmp(a[1].nome, b[1].nome));
 const nomeUser = uid => (S.users[uid] && S.users[uid].nome) || '—';
 
 /* ===================== Assinaturas ===================== */
@@ -1029,7 +1032,7 @@ VIEWS.painel = {
     for (const e of evF) { const b = hrs.find(h => e.em >= h.t && e.em < h.t + 3600e3); if (b) b.n++; }
     const hmax = Math.max(1, ...hrs.map(h => h.n));
     const segs = [['ok', K.ok, 'var(--ok)'], ['div', K.div, 'var(--div)'], ['rec', K.rec, 'var(--rec)'], ['pend', K.pend, 'var(--pend)']];
-    const eqOpts = Object.entries(S.eq).map(([id, e]) => `<option value="${id}" ${f.eq === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+    const eqOpts = eqOrd().map(([id, e]) => `<option value="${id}" ${f.eq === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
     const top = evF[0] ? evF[0].em + evF[0].k : null; const isNew = this.feedTop && top !== this.feedTop; this.feedTop = top;
     el.innerHTML = `
     <div class="row" style="margin-bottom:14px">
@@ -1038,7 +1041,7 @@ VIEWS.painel = {
     </div>
     <div class="kpis">
       <div class="kpi hero"><div class="k-l">${ic('ativ')} Progresso geral</div><div class="k-v mono">${fP(K.prog)}</div><div class="k-s">${fN(K.cnt)} de ${fN(K.tot)} itens contados</div><div class="bar"><i style="width:${K.prog * 100}%"></i></div></div>
-      <div class="kpi"><div class="k-l">${ic('alvo')} Acuracidade (itens)</div><div class="k-v mono">${fP(K.acItem)}</div><div class="k-s">${fN(K.ok)} itens sem diferença</div></div>
+      <div class="kpi"><div class="k-l">${ic('alvo')} Acuracidade (itens)</div><div class="k-v mono">${fP(K.acItem)}</div><div class="k-s">${fN(K.ok)} de ${fN(K.aval)} sem diferença${K.recC ? ` · <b>prévia</b>: ${K.recC} aguardando recontagem` : ''}</div></div>
       <div class="kpi"><div class="k-l">${ic('caixa')} Acuracidade (qtd.)</div><div class="k-v mono">${fP(K.acQtd)}</div><div class="k-s">Σ |diferença| = ${fN(K.sDif)}</div></div>
       <div class="kpi"><div class="k-l">${ic('alerta')} Divergências</div><div class="k-v mono" style="color:var(--div)">${fN(K.div)}</div><div class="k-s">${fN(K.falta)} faltas · ${fN(K.sobra)} sobras${K.rec ? ' · ' + K.rec + ' em recontagem' : ''}</div></div>
       <div class="kpi"><div class="k-l">${ic('pin')} Locações finalizadas</div><div class="k-v mono">${fN(K.locDone)}<span class="muted" style="font-size:20px">/${fN(K.locTot)}</span></div><div class="k-s">${fP(K.locTot ? K.locDone / K.locTot : 0)} das locações 100%</div></div>
@@ -1160,7 +1163,7 @@ VIEWS.contagem = {
     if (f.show === 'pend') its = its.filter(i => i.st === 'pend');
     if (f.show === 'rec') its = its.filter(i => i.st === 'rec');
     if (f.show === 'feitos') its = its.filter(i => i.st === 'ok' || i.st === 'div');
-    return its.slice().sort((a, b) => (b.st === 'rec') - (a.st === 'rec'));
+    return its; // endereço já vem em ordem alfabética de descrição
   },
   drawItems() {
     const D = compute(); const L = D.locs[S.loc]; const box = $('#cItems'); if (!L || !box) return;
@@ -1374,7 +1377,7 @@ VIEWS.conferencia = {
     if (f.eq) its = its.filter(i => i.eqs.includes(f.eq));
     const s = f.sort, d = f.dir;
     const val = { local: i => i.local, cod: i => i.cod, desc: i => i.desc, est: i => i.est, q: i => i.q ?? -Infinity, dif: i => i.dif ?? 0, adif: i => Math.abs(i.dif ?? 0), st: i => i.st, quem: i => i.last ? i.last.nome : '' };
-    return its.slice().sort((a, b) => { const x = val[s](a), y = val[s](b); return (typeof x === 'number' && typeof y === 'number' ? x - y : natCmp(x, y)) * d || natCmp(a.local, b.local); });
+    return its.slice().sort((a, b) => { const x = val[s](a), y = val[s](b); return (typeof x === 'number' && typeof y === 'number' ? x - y : natCmp(x, y)) * d || natCmp(a.local, b.local) || natCmp(a.desc, b.desc); });
   },
   update() {
     const t = $('#cfT'); if (!t) return;
@@ -1382,7 +1385,7 @@ VIEWS.conferencia = {
     const D = compute(), f = S.f.conf;
     const grps = [...new Set(D.locList.map(l => l.grp))].sort(natCmp);
     $('#fgrp').innerHTML = `<option value="">Todos os grupos</option>` + grps.map(g => `<option ${f.grp === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
-    $('#feq').innerHTML = `<option value="">Todas as equipes</option>` + Object.entries(S.eq).map(([id, e]) => `<option value="${id}" ${f.eq === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+    $('#feq').innerHTML = `<option value="">Todas as equipes</option>` + eqOrd().map(([id, e]) => `<option value="${id}" ${f.eq === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
     const its = this.lista();
     const div = its.filter(i => i.st === 'div'); const falta = div.filter(i => i.dif < 0), sobra = div.filter(i => i.dif > 0);
     $('#cfK').innerHTML = `
@@ -1460,7 +1463,7 @@ function specEnderecos(locs, filtroTx, det = true) {
   const sp = { titulo: 'Relatório de Endereços', sub: `Posição em ${fDT(Date.now())}${filtroTx ? ' · Filtro: ' + filtroTx : ''}`, land: true,
     kpis: [['Endereços', locs.length], ['Finalizados', locs.filter(l => l.done).length], ['Em andamento', locs.filter(l => sitDe(l) === 'and').length], ['Não iniciados', locs.filter(l => sitDe(l) === 'nao').length], ['Itens', tot], ['Progresso', tot ? cnt / tot : 0, 'pct']],
     secoes: [{ t: 'Endereços', cols: [{ h: 'Endereço', w: 24, xw: 14 }, { h: 'Cód. local', w: 22, xw: 12 }, { h: 'Grupo', w: 20, xw: 12 }, { h: 'Equipe', xw: 18 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'Contados', w: 16, xw: 9, num: 1 }, { h: '% Contado', w: 17, xw: 10, pct: 1 }, { h: 'Divergentes', w: 18, xw: 10, num: 1 }, { h: 'Recontagem', w: 18, xw: 10, num: 1 }, { h: 'Acuracidade', w: 18, xw: 11, pct: 1 }, { h: 'Situação', w: 20, xw: 12 }, { h: 'Finalizado em', w: 27, xw: 16 }],
-      rows: locs.map(l => [l.local, l.codLocal || '', l.grp, nomeEqs(l.eqs), l.tot, l.cnt, l.pct, l.div, l.rec, l.cnt ? l.ok / l.cnt : null, SIT[sitDe(l)], l.done && fin(l) ? fDT(fin(l)) : '']),
+      rows: locs.map(l => [l.local, l.codLocal || '', l.grp, nomeEqs(l.eqs), l.tot, l.cnt, l.pct, l.div, l.rec, l.acc, SIT[sitDe(l)], l.done && fin(l) ? fDT(fin(l)) : '']),
       tot: ['Total', '', '', '', tot, cnt, tot ? cnt / tot : 0, div, locs.reduce((s, l) => s + l.rec, 0), cnt ? ok / cnt : null, '', ''] }] };
   if (det) {
     const ve = verEst(); const campos = ve ? ['cod', 'desc', 'ref', 'un', 'ctrl', 'est', 'q', 'dif', 'st', 'quem'] : ['cod', 'desc', 'ref', 'un', 'ctrl', 'q', 'st', 'quem'];
@@ -1503,7 +1506,7 @@ VIEWS.enderecos = {
     const b = $('#eB'); if (!b) return; if (!invAtual()) return semInventario(b);
     const D = compute(), f = S.f.end;
     $('#eGrp').innerHTML = `<option value="">Todos os grupos</option>` + [...new Set(D.locList.map(l => l.grp))].sort(natCmp).map(g => `<option ${g === f.grp ? 'selected' : ''}>${esc(g)}</option>`).join('');
-    $('#eEq').innerHTML = `<option value="">Todas as equipes</option>` + Object.entries(S.eq).map(([id, e]) => `<option value="${id}" ${id === f.eq ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+    $('#eEq').innerHTML = `<option value="">Todas as equipes</option>` + eqOrd().map(([id, e]) => `<option value="${id}" ${id === f.eq ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
     const ls = this.lista(); const all = D.locList;
     $('#eK').innerHTML = `
       <div class="kpi"><div class="k-l">${ic('pin')} Endereços</div><div class="k-v mono">${fN(all.length)}</div><div class="k-s">${fN(ls.length)} no filtro</div></div>
@@ -1943,7 +1946,7 @@ async function exportarExcel(items) {
   try { await loadXLSX(); } catch (e) { toast(e.message, 'err'); return; }
   const D = compute(); const nomeEq = ids => ids.map(i => (S.eq[i] || {}).nome).filter(Boolean).join(', ');
   const rows = items.slice().sort((a, b) => natCmp(a.local, b.local) || natCmp(a.desc, b.desc)).map(i => ({ 'Locação': i.local, 'Cód. Local': i.codLocal, 'Cód. Produto': isNaN(+i.cod) ? i.cod : +i.cod, 'Descrição': i.desc, 'Referência': i.ref || '', 'UN': i.un, 'Controle': i.ctrl || '', 'Estoque Sistema': i.est, 'Contado': i.q, 'Diferença': i.dif, 'Status': ST[i.st][0], 'Nº Contagem': i.n || '', 'Contador': i.last ? i.last.nome : '', 'Data/Hora': i.last ? fDT(i.last.em) : '', 'Equipe': nomeEq(i.eqs), 'Fora da base': i.extra ? 'Sim' : '' }));
-  const locs = D.locList.map(l => ({ 'Locação': l.local, 'Grupo': l.grp, 'Itens': l.tot, 'Contados': l.cnt, '% Contado': +(l.pct * 100).toFixed(1), 'OK': l.ok, 'Divergentes': l.div, 'Recontagem': l.rec, 'Acuracidade %': l.cnt ? +(l.ok / l.cnt * 100).toFixed(1) : '', 'Finalizada': l.done ? 'Sim' : 'Não', 'Equipe': nomeEq(l.eqs) }));
+  const locs = D.locList.map(l => ({ 'Locação': l.local, 'Grupo': l.grp, 'Itens': l.tot, 'Contados': l.cnt, '% Contado': +(l.pct * 100).toFixed(1), 'OK': l.ok, 'Divergentes': l.div, 'Recontagem': l.rec, 'Acuracidade %': l.acc == null ? '' : +(l.acc * 100).toFixed(1), 'Finalizada': l.done ? 'Sim' : 'Não', 'Equipe': nomeEq(l.eqs) }));
   const K = kpis(D.items, D.locList);
   const res = [['Inventário', invAtual().nome], ['Emissão', fDT(Date.now())], ['Itens', K.tot], ['Contados', K.cnt], ['Progresso %', +(K.prog * 100).toFixed(2)], ['Acuracidade itens %', K.acItem == null ? '' : +(K.acItem * 100).toFixed(2)], ['Acuracidade quantidade %', K.acQtd == null ? '' : +(K.acQtd * 100).toFixed(2)], ['Divergentes', K.div], ['Faltas', K.falta], ['Sobras', K.sobra], ['Locações finalizadas', K.locDone + '/' + K.locTot]];
   const wb = XLSX.utils.book_new();
@@ -2004,7 +2007,7 @@ VIEWS.relatorios = {
     const g = $('#rGrp'); if (!g) return; const D = compute();
     const gv = g.value, ev = $('#rEq').value;
     g.innerHTML = `<option value="">Todos os grupos</option>` + [...new Set(D.locList.map(l => l.grp))].sort(natCmp).map(x => `<option ${x === gv ? 'selected' : ''}>${esc(x)}</option>`).join('');
-    $('#rEq').innerHTML = `<option value="">Todas as equipes</option>` + Object.entries(S.eq).map(([id, e]) => `<option value="${id}" ${id === ev ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+    $('#rEq').innerHTML = `<option value="">Todas as equipes</option>` + eqOrd().map(([id, e]) => `<option value="${id}" ${id === ev ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
   }
 };
 
@@ -2090,17 +2093,17 @@ function specRel(tipo, o) {
     const ps = Object.values(P).sort((a, b) => b.n - a.n);
     const secCont = { t: 'Por contador', cols: [{ h: 'Contador', xw: 22 }, { h: 'Equipe(s)', w: 36, xw: 20 }, { h: 'Contagens', w: 18, xw: 10, num: 1 }, { h: 'Locações', w: 16, xw: 9, num: 1 }, { h: 'Divergentes', w: 19, xw: 10, num: 1 }, { h: 'Primeira', w: 26, xw: 16 }, { h: 'Última', w: 26, xw: 16 }, { h: 'Itens/hora', w: 17, xw: 10, num: 1 }],
       rows: ps.map(p => { const h = (p.b - p.a) / 3600e3; return [p.nome, Object.values(S.eq).filter(e => e.membros && e.membros[p.uid]).map(e => e.nome).join(', '), p.n, p.locs.size, p.div, fDT(p.a), fDT(p.b), h > 0.05 ? +(p.n / h).toFixed(1) : null]; }) };
-    const eqs = Object.entries(S.eq).filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const t = ls.reduce((s, l) => s + l.tot, 0), c = ls.reduce((s, l) => s + l.cnt, 0), ok = ls.reduce((s, l) => s + l.ok, 0);
-      return [e.nome, nomeUser(e.supervisor), Object.keys(e.membros || {}).length, `${ls.filter(l => l.done).length}/${ls.length}`, t, c, t ? c / t : 0, c - ok, c ? ok / c : null]; });
+    const eqs = Object.entries(S.eq).filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const t = ls.reduce((s, l) => s + l.tot, 0), c = ls.reduce((s, l) => s + l.cnt, 0), ok = ls.reduce((s, l) => s + l.ok, 0), av = ls.reduce((s, l) => s + l.aval, 0);
+      return [e.nome, nomeUser(e.supervisor), Object.keys(e.membros || {}).length, `${ls.filter(l => l.done).length}/${ls.length}`, t, c, t ? c / t : 0, ls.reduce((s, l) => s + l.div, 0), av ? ok / av : null]; });
     const secEq = { t: 'Por equipe', cols: [{ h: 'Equipe', xw: 20 }, { h: 'Supervisor', w: 30, xw: 18 }, { h: 'Membros', w: 15, xw: 8, num: 1 }, { h: 'Locações fin.', w: 20, xw: 11 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'Contados', w: 16, xw: 9, num: 1 }, { h: '%', w: 14, xw: 8, pct: 1 }, { h: 'Divergentes', w: 18, xw: 10, num: 1 }, { h: 'Acuracidade', w: 19, xw: 11, pct: 1 }], rows: eqs };
     if (tipo === 'produtividade') return { titulo: 'Produtividade da Contagem', sub, kpis: kBase, secoes: [secCont, secEq] };
-    const grp = {}; locs.forEach(l => { const g = grp[l.grp] = grp[l.grp] || [l.grp, 0, 0, 0, 0, 0, 0]; g[1]++; g[2] += l.done ? 1 : 0; g[3] += l.tot; g[4] += l.cnt; g[5] += l.div; g[6] += l.ok; });
+    const grp = {}; locs.forEach(l => { const g = grp[l.grp] = grp[l.grp] || [l.grp, 0, 0, 0, 0, 0, 0, 0]; g[1]++; g[2] += l.done ? 1 : 0; g[3] += l.tot; g[4] += l.cnt; g[5] += l.div; g[6] += l.ok; g[7] += l.aval; });
     const top = items.filter(i => i.st === 'div').sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 15);
     return { titulo: 'Resumo Gerencial do Inventário', sub, sig: true,
       kpis: [...kBase, ['Locações finalizadas', `${K.locDone}/${K.locTot}`], ['Faltas', K.falta], ['Sobras', K.sobra], ['Em recontagem', K.rec]],
       secoes: [
         { t: 'Por grupo de locação', cols: [{ h: 'Grupo', xw: 14 }, { h: 'Locações', w: 17, xw: 9, num: 1 }, { h: 'Finalizadas', w: 19, xw: 10, num: 1 }, { h: 'Itens', w: 14, xw: 7, num: 1 }, { h: 'Contados', w: 17, xw: 9, num: 1 }, { h: '% Contado', w: 19, xw: 10, pct: 1 }, { h: 'Divergentes', w: 20, xw: 10, num: 1 }, { h: 'Acuracidade', w: 20, xw: 11, pct: 1 }],
-          rows: Object.values(grp).sort((a, b) => natCmp(a[0], b[0])).map(g => [g[0], g[1], g[2], g[3], g[4], g[3] ? g[4] / g[3] : 0, g[5], g[4] ? g[6] / g[4] : null]),
+          rows: Object.values(grp).sort((a, b) => natCmp(a[0], b[0])).map(g => [g[0], g[1], g[2], g[3], g[4], g[3] ? g[4] / g[3] : 0, g[5], g[7] ? g[6] / g[7] : null]),
           tot: ['Total', K.locTot, K.locDone, K.tot, K.cnt, K.prog, K.div, K.acItem] },
         ...(eqs.length ? [secEq] : []), secCont,
         { t: 'Maiores divergências (por quantidade)', ...tabItens(top, ['local', 'cod', 'desc', 'un', 'est', 'q', 'dif']) }
@@ -2238,16 +2241,16 @@ function abrirRelatorio(tipo, o) {
   let html = '', titulo = '', land = false;
   if (tipo === 'resumo') {
     titulo = 'Resumo Gerencial do Inventário';
-    const grp = {}; locs.forEach(l => { const g = grp[l.grp] = grp[l.grp] || { g: l.grp, n: 0, done: 0, tot: 0, cnt: 0, ok: 0, div: 0 }; g.n++; g.done += l.done; g.tot += l.tot; g.cnt += l.cnt; g.ok += l.ok; g.div += l.div; });
-    const eqs = Object.entries(S.eq).filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const t = ls.reduce((s, l) => s + l.tot, 0), c = ls.reduce((s, l) => s + l.cnt, 0), ok = ls.reduce((s, l) => s + l.ok, 0); return { nome: e.nome, sup: nomeUser(e.supervisor), m: Object.keys(e.membros || {}).length, ls: ls.length, done: ls.filter(l => l.done).length, t, c, ok, div: c - ok }; });
+    const grp = {}; locs.forEach(l => { const g = grp[l.grp] = grp[l.grp] || { g: l.grp, n: 0, done: 0, tot: 0, cnt: 0, ok: 0, div: 0, av: 0 }; g.n++; g.done += l.done; g.tot += l.tot; g.cnt += l.cnt; g.av += l.aval; g.ok += l.ok; g.div += l.div; });
+    const eqs = Object.entries(S.eq).filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const t = ls.reduce((s, l) => s + l.tot, 0), c = ls.reduce((s, l) => s + l.cnt, 0), ok = ls.reduce((s, l) => s + l.ok, 0), av = ls.reduce((s, l) => s + l.aval, 0); return { nome: e.nome, sup: nomeUser(e.supervisor), m: Object.keys(e.membros || {}).length, ls: ls.length, done: ls.filter(l => l.done).length, t, c, ok, av, div: ls.reduce((s, l) => s + l.div, 0) }; });
     const top = items.filter(i => i.st === 'div').sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 15);
     const segs = [['ok', K.ok, '#178a3a'], ['div', K.div, '#cc3328'], ['rec', K.rec, '#b77900'], ['pend', K.pend, '#b7c0ba']];
     html = kbox + `<div class="rp-k" style="grid-template-columns:repeat(4,1fr)"><div><small>Locações finalizadas</small><b>${K.locDone}/${K.locTot}</b></div><div><small>Faltas (itens)</small><b>${K.falta}</b></div><div><small>Sobras (itens)</small><b>${K.sobra}</b></div><div><small>Em recontagem</small><b>${K.rec}</b></div></div>
       <div class="rp-h">Situação dos itens</div><div class="rp-bar">${segs.filter(s => s[1]).map(s => `<i style="width:${s[1] / Math.max(1, K.tot) * 100}%;background:${s[2]}"></i>`).join('')}</div><div class="rp-leg">${segs.map(s => `<span><i style="background:${s[2]}"></i>${ST[s[0]][0]}: <b>${s[1]}</b> (${fP(s[1] / Math.max(1, K.tot))})</span>`).join('')}</div>
       <div class="rp-h">Por grupo de locação</div><table class="rt"><thead><tr><th>Grupo</th><th class="num">Locações</th><th class="num">Finalizadas</th><th class="num">Itens</th><th class="num">Contados</th><th class="num">% Contado</th><th class="num">Divergentes</th><th class="num">Acuracidade</th></tr></thead><tbody>
-      ${Object.values(grp).sort((a, b) => natCmp(a.g, b.g)).map(g => `<tr><td><b>${esc(g.g)}</b></td><td class="num">${g.n}</td><td class="num">${g.done}</td><td class="num">${g.tot}</td><td class="num">${g.cnt}</td><td class="num">${fP(g.tot ? g.cnt / g.tot : 0)}</td><td class="num">${g.div}</td><td class="num">${fP(g.cnt ? g.ok / g.cnt : null)}</td></tr>`).join('')}
+      ${Object.values(grp).sort((a, b) => natCmp(a.g, b.g)).map(g => `<tr><td><b>${esc(g.g)}</b></td><td class="num">${g.n}</td><td class="num">${g.done}</td><td class="num">${g.tot}</td><td class="num">${g.cnt}</td><td class="num">${fP(g.tot ? g.cnt / g.tot : 0)}</td><td class="num">${g.div}</td><td class="num">${fP(g.av ? g.ok / g.av : null)}</td></tr>`).join('')}
       <tr class="tot"><td>Total</td><td class="num">${K.locTot}</td><td class="num">${K.locDone}</td><td class="num">${K.tot}</td><td class="num">${K.cnt}</td><td class="num">${fP(K.prog)}</td><td class="num">${K.div}</td><td class="num">${fP(K.acItem)}</td></tr></tbody></table>
-      ${eqs.length ? `<div class="rp-h">Por equipe</div><table class="rt"><thead><tr><th>Equipe</th><th>Supervisor</th><th class="num">Membros</th><th class="num">Locações</th><th class="num">Itens</th><th class="num">Contados</th><th class="num">%</th><th class="num">Divergentes</th><th class="num">Acuracidade</th></tr></thead><tbody>${eqs.map(e => `<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.sup)}</td><td class="num">${e.m}</td><td class="num">${e.done}/${e.ls}</td><td class="num">${e.t}</td><td class="num">${e.c}</td><td class="num">${fP(e.t ? e.c / e.t : 0)}</td><td class="num">${e.div}</td><td class="num">${fP(e.c ? e.ok / e.c : null)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${eqs.length ? `<div class="rp-h">Por equipe</div><table class="rt"><thead><tr><th>Equipe</th><th>Supervisor</th><th class="num">Membros</th><th class="num">Locações</th><th class="num">Itens</th><th class="num">Contados</th><th class="num">%</th><th class="num">Divergentes</th><th class="num">Acuracidade</th></tr></thead><tbody>${eqs.map(e => `<tr><td><b>${esc(e.nome)}</b></td><td>${esc(e.sup)}</td><td class="num">${e.m}</td><td class="num">${e.done}/${e.ls}</td><td class="num">${e.t}</td><td class="num">${e.c}</td><td class="num">${fP(e.t ? e.c / e.t : 0)}</td><td class="num">${e.div}</td><td class="num">${fP(e.av ? e.ok / e.av : null)}</td></tr>`).join('')}</tbody></table>` : ''}
       ${relProd(items, true)}
       <div class="rp-h">Maiores divergências (por quantidade)</div>${top.length ? `<table class="rt"><thead><tr><th>Locação</th><th>Código</th><th>Descrição</th><th>UN</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Dif.</th></tr></thead><tbody>${top.map(i => `<tr><td>${esc(i.local)}</td><td><b>${esc(i.cod)}</b></td><td>${esc(i.desc)}</td><td>${esc(i.un)}</td><td class="num">${fN(i.est)}</td><td class="num">${fN(i.q)}</td><td class="num" style="color:${i.dif < 0 ? '#cc3328' : '#2563a8'};font-weight:700">${dif(i)}</td></tr>`).join('')}</tbody></table>` : '<p>Nenhuma divergência registrada.</p>'}`;
     html = timbrado(titulo, `Posição em ${fDT(Date.now())}${fx}`, html, true);
