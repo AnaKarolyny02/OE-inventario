@@ -662,6 +662,8 @@ const PERM_CFG = [
   ['relatorios', 'Emitir relatórios gerenciais', { supervisor: true, contador: false }],
   ['exportar', 'Exportar Excel', { supervisor: true, contador: false }],
   ['itemExtra', 'Incluir item encontrado fora da base', { supervisor: true, contador: true }],
+  ['enderecos', 'Ver tela de Endereços', { supervisor: true, contador: false }],
+  ['itens', 'Ver tela de Itens (consulta da base)', { supervisor: true, contador: false }],
   ['todasLocacoes', 'Contar em qualquer locação (fora da equipe)', { supervisor: true, contador: false }]
 ];
 function pode(acao) {
@@ -678,7 +680,7 @@ const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
   inv: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
-  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' } },
+  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
 };
 document.documentElement.dataset.theme = S.theme;
@@ -873,6 +875,8 @@ const NAV = [
   { id: 'painel', t: 'Painel', ic: 'painel', ok: () => pode('painel') },
   { id: 'contagem', t: 'Contagem', ic: 'contagem', ok: () => pode('contar') },
   { id: 'conferencia', t: 'Divergências', ic: 'alerta', ok: () => pode('conferencia') },
+  { id: 'enderecos', t: 'Endereços', ic: 'pin', ok: () => pode('enderecos') },
+  { id: 'itens', t: 'Itens', ic: 'caixa', ok: () => pode('itens') },
   { id: 'equipes', t: 'Equipes', ic: 'equipes', ok: () => pode('equipes') },
   { id: 'relatorios', t: 'Relatórios', ic: 'relatorios', ok: () => pode('relatorios') },
   { id: 'base', t: 'Inventários e Base', ic: 'base', ok: () => pode('importar') || pode('exportar') },
@@ -955,7 +959,9 @@ function semInventario(el) {
 function detectarConclusoes() {
   if (!S.loaded.itens || !S.loaded.cont) return;
   const D = compute(); const now = new Set(D.locList.filter(l => l.done).map(l => l.lk));
-  if (prevDone) for (const lk of now) if (!prevDone.has(lk) && !myCelebrated.has(lk)) {
+  const novas = prevDone ? [...now].filter(lk => !prevDone.has(lk) && !myCelebrated.has(lk)) : [];
+  if (novas.length > 3) { toast(`${novas.length} endereços finalizados agora`, 'ok', 5000); prevDone = now; return; }
+  if (prevDone) for (const lk of novas) {
     const L = D.locs[lk]; const ult = L.itens.reduce((a, i) => i.last && (!a || i.last.em > a.em) ? i.last : a, null);
     toast(`Locação ${L.local} finalizada${ult ? ' por ' + (ult.nome || '') : ''}`, 'ok', 5000);
     S._flash = lk;
@@ -1365,6 +1371,173 @@ function dlgHist(i) {
   modal({ title: `Histórico · ${esc(i.cod)}`, body: `<div class="muted" style="margin-bottom:10px">${esc(i.desc)}<br>${esc(i.local)} · Estoque sistema: <b>${fN(i.est)} ${esc(i.un)}</b></div>
     <table class="tbl"><thead><tr><th>Contagem</th><th class="num">Qtd.</th><th class="num">Dif.</th><th>Contador</th><th>Data/hora</th></tr></thead><tbody>${rs.map(([r, c]) => `<tr><td>${r.slice(1)}ª</td><td class="num mono"><b>${fN(c.q)}</b></td><td class="num mono">${fN(c.q - i.est)}</td><td>${esc(c.nome)}</td><td>${fDT(c.em)}</td></tr>`).join('')}</tbody></table>
     ${i.rec ? `<p style="color:var(--rec);font-weight:600">Recontagem solicitada${S.cont[i.k] && S.cont[i.k].recPor ? ' por ' + esc(S.cont[i.k].recPor) : ''}.</p>` : ''}` });
+}
+
+/* ---------- Endereços ---------- */
+const verEst = () => S.perfil !== 'contador' || pode('verEstoque');
+const SIT = { nao: 'Não iniciado', and: 'Em andamento', fin: 'Finalizado' };
+const sitDe = l => l.done ? 'fin' : (l.cnt || l.rec) ? 'and' : 'nao';
+function specEnderecos(locs, filtroTx) {
+  const tot = locs.reduce((s, l) => s + l.tot, 0), cnt = locs.reduce((s, l) => s + l.cnt, 0), ok = locs.reduce((s, l) => s + l.ok, 0), div = locs.reduce((s, l) => s + l.div, 0);
+  const fin = l => (S.ls[l.lk] && S.ls[l.lk].em) || (l.done ? l.last : null);
+  return { titulo: 'Relatório de Endereços', sub: `Posição em ${fDT(Date.now())}${filtroTx ? ' · Filtro: ' + filtroTx : ''}`, land: true,
+    kpis: [['Endereços', locs.length], ['Finalizados', locs.filter(l => l.done).length], ['Em andamento', locs.filter(l => sitDe(l) === 'and').length], ['Não iniciados', locs.filter(l => sitDe(l) === 'nao').length], ['Itens', tot], ['Progresso', tot ? cnt / tot : 0, 'pct']],
+    secoes: [{ t: 'Endereços', cols: [{ h: 'Endereço', w: 24, xw: 14 }, { h: 'Cód. local', w: 22, xw: 12 }, { h: 'Grupo', w: 20, xw: 12 }, { h: 'Equipe', xw: 18 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'Contados', w: 16, xw: 9, num: 1 }, { h: '% Contado', w: 17, xw: 10, pct: 1 }, { h: 'Divergentes', w: 18, xw: 10, num: 1 }, { h: 'Recontagem', w: 18, xw: 10, num: 1 }, { h: 'Acuracidade', w: 18, xw: 11, pct: 1 }, { h: 'Situação', w: 20, xw: 12 }, { h: 'Finalizado em', w: 27, xw: 16 }],
+      rows: locs.map(l => [l.local, l.codLocal || '', l.grp, nomeEqs(l.eqs), l.tot, l.cnt, l.pct, l.div, l.rec, l.cnt ? l.ok / l.cnt : null, SIT[sitDe(l)], l.done && fin(l) ? fDT(fin(l)) : '']),
+      tot: ['Total', '', '', '', tot, cnt, tot ? cnt / tot : 0, div, locs.reduce((s, l) => s + l.rec, 0), cnt ? ok / cnt : null, '', ''] }] };
+}
+VIEWS.enderecos = {
+  mount(el) {
+    const f = S.f.end;
+    el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row">
+        <div class="srch grow">${ic('busca')}<input class="inp" id="eq_" placeholder="Buscar endereço ou código do local…" value="${esc(f.q)}"></div>
+        <select class="inp" id="eSt" style="width:auto"><option value="">Todas as situações</option>${Object.entries(SIT).map(([k, t]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${t}</option>`).join('')}<option value="div" ${f.st === 'div' ? 'selected' : ''}>Com divergência</option><option value="semeq" ${f.st === 'semeq' ? 'selected' : ''}>Sem equipe</option></select>
+        <select class="inp" id="eGrp" style="width:auto"></select><select class="inp" id="eEq" style="width:auto"></select>
+        ${pode('relatorios') ? `<button class="btn" id="eP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="eX">${ic('download')} Excel</button>` : ''}
+      </div></div><div class="kpis" id="eK"></div><div class="card" style="padding:0" id="eB"></div>`;
+    $('#eq_').oninput = e => { f.q = e.target.value; this.update(); };
+    $('#eSt').onchange = e => { f.st = e.target.value; this.update(); };
+    $('#eGrp').onchange = e => { f.grp = e.target.value; this.update(); };
+    $('#eEq').onchange = e => { f.eq = e.target.value; this.update(); };
+    const desc = () => [f.st && ($('#eSt').selectedOptions[0] || {}).text, f.grp && 'Grupo ' + f.grp, f.eq && 'Equipe ' + (S.eq[f.eq] || {}).nome, f.q && 'Busca "' + f.q + '"'].filter(Boolean).join(', ');
+    const p = $('#eP'); if (p) p.onclick = () => exportar(specEnderecos(this.lista(), desc()), 'pdf', null, p);
+    const x = $('#eX'); if (x) x.onclick = () => exportar(specEnderecos(this.lista(), desc()), 'xls', null, x);
+    this.update();
+  },
+  lista() {
+    const D = compute(), f = S.f.end; let ls = D.locList;
+    if (f.q) { const q = fold(f.q); ls = ls.filter(l => fold(l.local).includes(q) || fold(l.codLocal).includes(q)); }
+    if (f.grp) ls = ls.filter(l => l.grp === f.grp);
+    if (f.eq) ls = ls.filter(l => l.eqs.includes(f.eq));
+    if (f.st === 'div') ls = ls.filter(l => l.div); else if (f.st === 'semeq') ls = ls.filter(l => !l.eqs.length); else if (f.st) ls = ls.filter(l => sitDe(l) === f.st);
+    return ls;
+  },
+  update() {
+    const b = $('#eB'); if (!b) return; if (!invAtual()) return semInventario(b);
+    const D = compute(), f = S.f.end;
+    $('#eGrp').innerHTML = `<option value="">Todos os grupos</option>` + [...new Set(D.locList.map(l => l.grp))].sort(natCmp).map(g => `<option ${g === f.grp ? 'selected' : ''}>${esc(g)}</option>`).join('');
+    $('#eEq').innerHTML = `<option value="">Todas as equipes</option>` + Object.entries(S.eq).map(([id, e]) => `<option value="${id}" ${id === f.eq ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+    const ls = this.lista(); const all = D.locList;
+    $('#eK').innerHTML = `
+      <div class="kpi"><div class="k-l">${ic('pin')} Endereços</div><div class="k-v mono">${fN(all.length)}</div><div class="k-s">${fN(ls.length)} no filtro</div></div>
+      <div class="kpi"><div class="k-l">${ic('ok')} Finalizados</div><div class="k-v mono" style="color:var(--ok)">${fN(all.filter(l => l.done).length)}</div></div>
+      <div class="kpi"><div class="k-l">${ic('ativ')} Em andamento</div><div class="k-v mono" style="color:var(--rec)">${fN(all.filter(l => sitDe(l) === 'and').length)}</div></div>
+      <div class="kpi"><div class="k-l">${ic('rel')} Não iniciados</div><div class="k-v mono">${fN(all.filter(l => sitDe(l) === 'nao').length)}</div></div>
+      <div class="kpi"><div class="k-l">${ic('equipes')} Sem equipe</div><div class="k-v mono" style="color:${all.some(l => !l.eqs.length) ? 'var(--div)' : 'inherit'}">${fN(all.filter(l => !l.eqs.length).length)}</div></div>`;
+    const podeEq = pode('equipes') && Object.keys(S.eq).length;
+    const eqOpts = sel => `<option value="">— sem equipe —</option>` + Object.entries(S.eq).sort((a, c) => natCmp(a[1].nome, c[1].nome)).map(([id, e]) => `<option value="${id}" ${sel === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
+    const stC = { nao: 'st-pend', and: 'st-rec', fin: 'st-ok' };
+    b.innerHTML = ls.length ? `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr><th>Endereço</th><th>Cód. local</th><th>Equipe</th><th class="num">Itens</th><th style="min-width:150px">Progresso</th><th class="num">Diverg.</th><th>Situação</th><th>Última contagem</th><th></th></tr></thead><tbody>
+      ${ls.map(l => { const ult = l.itens.reduce((a, i) => i.last && (!a || i.last.em > a.em) ? i.last : a, null);
+        return `<tr data-lk="${esc(l.lk)}"><td><b>${esc(l.local)}</b><br><small class="muted">${esc(l.grp)}</small></td><td class="mono">${esc(l.codLocal || '')}</td>
+        <td>${podeEq ? `<select class="inp eqsel" style="padding:5px 8px;font-size:13px;min-width:140px" ${l.eqs.length > 1 ? 'title="Endereço em mais de uma equipe"' : ''}>${eqOpts(l.eqs[0] || '')}</select>${l.eqs.length > 1 ? `<small class="muted">+${l.eqs.length - 1} equipe(s)</small>` : ''}` : (nomeEqs(l.eqs) || '<span class="muted">—</span>')}</td>
+        <td class="num mono">${l.tot}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar grow"><i style="width:${l.pct * 100}%;${l.done ? 'background:var(--ok)' : ''}"></i></div><b class="mono" style="font-size:12.5px;min-width:64px;text-align:right">${l.cnt}/${l.tot}</b></div></td>
+        <td class="num mono ${l.div ? 'neg' : ''}">${verEst() ? l.div : '—'}</td><td><span class="st ${stC[sitDe(l)]}">${SIT[sitDe(l)]}</span>${l.rec ? ` <span class="st st-rec">${l.rec} recontar</span>` : ''}</td>
+        <td>${ult ? esc(ult.nome) + '<br><small class="muted">' + fDT(ult.em) + '</small>' : '<span class="muted">—</span>'}</td>
+        <td style="white-space:nowrap"><button class="btn sm ghost" data-ver title="Ver itens">${ic('olho')}</button>${pode('contar') ? `<button class="btn sm ghost" data-cnt title="Ir para contagem">${ic('contagem')}</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>` : `<div class="empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`;
+    $$('[data-ver]', b).forEach(x => x.onclick = () => dlgLocacao(x.closest('tr').dataset.lk));
+    $$('[data-cnt]', b).forEach(x => x.onclick = () => { const lk = x.closest('tr').dataset.lk; go('contagem'); VIEWS.contagem.abrir(lk); });
+    $$('.eqsel', b).forEach(s => s.onchange = async () => {
+      const lk = s.closest('tr').dataset.lk, novo = s.value, up = {};
+      for (const [id, e] of Object.entries(S.eq)) if (e.locais && e.locais[lk] && id !== novo) up[`equipes/${S.invId}/${id}/locais/${lk}`] = null;
+      if (novo) up[`equipes/${S.invId}/${novo}/locais/${lk}`] = true;
+      try { await B.update(up); toast(novo ? `Endereço atribuído à ${S.eq[novo].nome}` : 'Endereço sem equipe'); } catch (e) { toast(errMsg(e), 'err'); }
+    });
+  }
+};
+
+/* ---------- Itens ---------- */
+function agrupaProdutos(items) {
+  const m = {};
+  for (const i of items) { const k = i.cod + '|' + (i.ctrl || ''); const p = m[k] = m[k] || { k, cod: i.cod, desc: i.desc, ref: i.ref, un: i.un, ctrl: i.ctrl, its: [], est: 0, q: 0, cnt: 0, div: 0, rec: 0 };
+    p.its.push(i); p.est += i.est; if (i.st === 'ok' || i.st === 'div') { p.cnt++; p.q += i.q; } if (i.st === 'div') p.div++; if (i.st === 'rec') p.rec++; if (!p.ref && i.ref) p.ref = i.ref; }
+  return Object.values(m).map(p => { p.n = p.its.length; p.full = p.cnt === p.n; p.dif = p.full ? +(p.q - p.est).toFixed(6) : null;
+    p.st = p.rec ? 'rec' : !p.cnt ? 'pend' : !p.full ? 'parc' : Math.abs(p.dif) < 1e-9 ? 'ok' : 'div'; return p; });
+}
+const STP = { ok: ['OK', 'st-ok'], div: ['Divergente', 'st-div'], rec: ['Recontagem', 'st-rec'], pend: ['Pendente', 'st-pend'], parc: ['Parcial', 'st-cnt'] };
+VIEWS.itens = {
+  mount(el) {
+    const f = S.f.itn;
+    el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row">
+        <div class="srch grow">${ic('busca')}<input class="inp" id="iq" placeholder="Código, descrição ou referência…" value="${esc(f.q)}"></div>
+        <div class="seg" id="iModo">${[['prod', 'Por produto'], ['end', 'Por endereço']].map(([v, t]) => `<button data-v="${v}" class="${f.modo === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <select class="inp" id="iSt" style="width:auto"></select><select class="inp" id="iGrp" style="width:auto"></select><select class="inp" id="iUn" style="width:auto"></select>
+        ${pode('relatorios') ? `<button class="btn" id="iP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="iX">${ic('download')} Excel</button>` : ''}
+      </div></div><div class="kpis" id="iK"></div><div class="card" style="padding:0" id="iB"></div>`;
+    $('#iq').oninput = e => { f.q = e.target.value; this.update(); };
+    $$('#iModo button').forEach(b => b.onclick = () => { f.modo = b.dataset.v; $$('#iModo button').forEach(x => x.classList.toggle('on', x === b)); this.update(); });
+    $('#iSt').onchange = e => { f.st = e.target.value; this.update(); };
+    $('#iGrp').onchange = e => { f.grp = e.target.value; this.update(); };
+    $('#iUn').onchange = e => { f.un = e.target.value; this.update(); };
+    const p = $('#iP'); if (p) p.onclick = () => exportar(this.spec(), 'pdf', null, p);
+    const x = $('#iX'); if (x) x.onclick = () => exportar(this.spec(), 'xls', null, x);
+    this.update();
+  },
+  base() {
+    const D = compute(), f = S.f.itn; let its = D.items;
+    if (f.q) { const q = fold(f.q); its = its.filter(i => fold(i.cod).includes(q) || fold(i.desc).includes(q) || fold(i.ref).includes(q)); }
+    if (f.grp) its = its.filter(i => grupoDe(i.local) === f.grp);
+    if (f.un) its = its.filter(i => i.un === f.un);
+    return its;
+  },
+  lista() {
+    const f = S.f.itn, its = this.base();
+    if (f.modo === 'prod') { let ps = agrupaProdutos(its); if (f.st) ps = ps.filter(p => p.st === f.st); return ps.sort((a, b) => natCmp(a.desc, b.desc)); }
+    return (f.st ? its.filter(i => i.st === f.st) : its).slice().sort(ordLoc);
+  },
+  spec() {
+    const f = S.f.itn, ve = verEst(), L = this.lista();
+    const filtro = [f.st && ($('#iSt').selectedOptions[0] || {}).text, f.grp && 'Grupo ' + f.grp, f.un && 'UN ' + f.un, f.q && 'Busca "' + f.q + '"'].filter(Boolean).join(', ');
+    const sub = `Posição em ${fDT(Date.now())}${filtro ? ' · Filtro: ' + filtro : ''}`;
+    if (f.modo === 'prod') {
+      const cols = [{ h: 'Código', w: 14, xw: 10 }, { h: 'Descrição', xw: 50 }, { h: 'Referência', w: 20, xw: 14 }, { h: 'UN', w: 9, xw: 5 }, { h: 'Controle', w: 15, xw: 10 }, { h: 'Endereços', w: 17, xw: 9, num: 1 }, { h: 'End. contados', w: 21, xw: 12 }];
+      if (ve) cols.push({ h: 'Sistema', w: 16, xw: 10, num: 1 });
+      cols.push({ h: 'Contado', w: 16, xw: 10, num: 1 }); if (ve) cols.push({ h: 'Dif.', w: 15, xw: 10, num: 1, dif: 1 }); cols.push({ h: 'Status', w: 19, xw: 12, st: 1 }, { h: 'Locais', w: 46, xw: 30 });
+      const rows = L.map(p => { const r = [codV(p.cod), p.desc, p.ref || '', p.un, p.ctrl || '', p.n, `${p.cnt}/${p.n}`]; if (ve) r.push(p.est); r.push(p.cnt ? p.q : null); if (ve) r.push(p.dif); r.push(STP[p.st][0], p.its.map(i => i.local).join(', ')); return r; });
+      return { titulo: 'Itens por Produto', sub, land: true, kpis: [['Produtos', L.length], ['Totalmente contados', L.filter(p => p.full).length], ['Com divergência', L.filter(p => p.st === 'div').length], ['Pendentes', L.filter(p => p.st === 'pend').length], ['Parciais', L.filter(p => p.st === 'parc').length]], secoes: [{ t: 'Produtos', cols, rows }] };
+    }
+    const campos = ve ? ['cod', 'desc', 'ref', 'un', 'ctrl', 'local', 'est', 'q', 'dif', 'st', 'quem', 'em'] : ['cod', 'desc', 'ref', 'un', 'ctrl', 'local', 'q', 'st', 'quem', 'em'];
+    return { titulo: 'Itens por Endereço', sub, land: true, kpis: [['Itens', L.length], ['Contados', L.filter(i => i.st === 'ok' || i.st === 'div').length], ['Divergentes', L.filter(i => i.st === 'div').length], ['Pendentes', L.filter(i => i.st === 'pend').length]], secoes: [{ t: 'Itens', ...tabItens(L, campos) }] };
+  },
+  update() {
+    const b = $('#iB'); if (!b) return; if (!invAtual()) return semInventario(b);
+    const D = compute(), f = S.f.itn, ve = verEst(), prod = f.modo === 'prod';
+    const stList = prod ? Object.entries(STP).map(([k, v]) => [k, v[0]]) : Object.entries(ST).filter(([k]) => k !== 'cnt').map(([k, v]) => [k, v[0]]);
+    if (f.st && !stList.some(s => s[0] === f.st)) f.st = '';
+    $('#iSt').innerHTML = `<option value="">Todos os status</option>` + stList.map(([k, t]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${t}</option>`).join('');
+    $('#iGrp').innerHTML = `<option value="">Todos os grupos</option>` + [...new Set(D.locList.map(l => l.grp))].sort(natCmp).map(g => `<option ${g === f.grp ? 'selected' : ''}>${esc(g)}</option>`).join('');
+    $('#iUn').innerHTML = `<option value="">Todas as UN</option>` + [...new Set(D.items.map(i => i.un).filter(Boolean))].sort().map(u => `<option ${u === f.un ? 'selected' : ''}>${esc(u)}</option>`).join('');
+    const L = this.lista(); const ps = agrupaProdutos(D.items);
+    $('#iK').innerHTML = `
+      <div class="kpi"><div class="k-l">${ic('caixa')} Produtos distintos</div><div class="k-v mono">${fN(ps.length)}</div><div class="k-s">${fN(D.items.length)} itens x endereço</div></div>
+      <div class="kpi"><div class="k-l">${ic('pin')} Em mais de 1 endereço</div><div class="k-v mono">${fN(ps.filter(p => p.n > 1).length)}</div></div>
+      <div class="kpi"><div class="k-l">${ic('ok')} Produtos 100% contados</div><div class="k-v mono" style="color:var(--ok)">${fN(ps.filter(p => p.full).length)}</div></div>
+      ${ve ? `<div class="kpi"><div class="k-l">${ic('alerta')} Produtos divergentes</div><div class="k-v mono" style="color:var(--div)">${fN(ps.filter(p => p.st === 'div').length)}</div><div class="k-s">somando todos os endereços</div></div>` : ''}
+      <div class="kpi"><div class="k-l">Resultado do filtro</div><div class="k-v mono">${fN(L.length)}</div><div class="k-s">${prod ? 'produtos' : 'itens'}</div></div>`;
+    const lim = 500, show = L.slice(0, lim);
+    const stb = s => `<span class="st ${STP[s] ? STP[s][1] : ST[s][2]}">${STP[s] ? STP[s][0] : ST[s][0]}</span>`;
+    const difC = d => d == null ? '—' : `<span class="${d < 0 ? 'neg' : d > 0 ? 'pos' : ''}">${d > 0 ? '+' : ''}${fN(d)}</span>`;
+    b.innerHTML = !L.length ? `<div class="empty">${ic('caixa')}<div>Nenhum item neste filtro.</div></div>` : `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr>
+      ${prod ? `<th>Código</th><th>Descrição</th><th>Ref.</th><th>UN</th><th>Controle</th><th>Endereços</th>${ve ? '<th class="num">Sistema</th>' : ''}<th class="num">Contado</th>${ve ? '<th class="num">Dif.</th>' : ''}<th>Status</th>`
+             : `<th>Código</th><th>Descrição</th><th>Ref.</th><th>UN</th><th>Controle</th><th>Endereço</th>${ve ? '<th class="num">Sistema</th>' : ''}<th class="num">Contado</th>${ve ? '<th class="num">Dif.</th>' : ''}<th>Status</th><th>Contador</th>`}</tr></thead><tbody>
+      ${show.map(x => prod ? `<tr data-p="${esc(x.k)}" style="cursor:pointer"><td class="mono"><b>${esc(x.cod)}</b></td><td>${esc(x.desc)}</td><td>${esc(x.ref || '')}</td><td>${esc(x.un)}</td><td>${esc(x.ctrl || '')}</td><td><span class="chip">${x.cnt}/${x.n}</span> <small class="muted">${esc(x.its.slice(0, 3).map(i => curtoDe(i.local)).join(', '))}${x.n > 3 ? '…' : ''}</small></td>${ve ? `<td class="num mono">${fN(x.est)}</td>` : ''}<td class="num mono">${x.cnt ? fN(x.q) : '—'}</td>${ve ? `<td class="num mono">${difC(x.dif)}</td>` : ''}<td>${stb(ve ? x.st : (x.st === 'ok' || x.st === 'div' ? 'cnt' : x.st))}</td></tr>`
+        : `<tr data-p="${esc(x.cod + '|' + (x.ctrl || ''))}" style="cursor:pointer"><td class="mono"><b>${esc(x.cod)}</b></td><td>${esc(x.desc)}${x.extra ? ' <span class="chip">fora da base</span>' : ''}</td><td>${esc(x.ref || '')}</td><td>${esc(x.un)}</td><td>${esc(x.ctrl || '')}</td><td><b>${esc(x.local)}</b></td>${ve ? `<td class="num mono">${fN(x.est)}</td>` : ''}<td class="num mono">${fN(x.q)}</td>${ve ? `<td class="num mono">${difC(x.dif)}</td>` : ''}<td>${stb(ve ? x.st : (x.q != null ? 'cnt' : x.st))}</td><td>${x.last ? esc(x.last.nome) + '<br><small class="muted">' + fDT(x.last.em) + '</small>' : '—'}</td></tr>`).join('')}
+      </tbody></table></div>${L.length > lim ? `<div class="muted" style="padding:10px 14px">Mostrando ${lim} de ${fN(L.length)}. Use a busca/filtros ou exporte.</div>` : ''}`;
+    $$('tr[data-p]', b).forEach(tr => tr.onclick = () => dlgProduto(tr.dataset.p));
+  }
+};
+function dlgProduto(pk) {
+  const D = compute(); const p = agrupaProdutos(D.items.filter(i => i.cod + '|' + (i.ctrl || '') === pk))[0]; if (!p) return;
+  const ve = verEst();
+  const m = modal({ title: `${ic('caixa')} ${esc(p.cod)} · ${esc(p.desc)}`, wide: true, body: `
+    <div class="row" style="margin-bottom:12px"><span class="chip"><b>REF</b> ${esc(p.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(p.un)}</span><span class="chip"><b>CONTROLE</b> ${esc(p.ctrl || '—')}</span><span class="chip"><b>Endereços</b> ${p.n}</span>${ve ? `<span class="chip"><b>Sistema total</b> ${fN(p.est)}</span>` : ''}<span class="chip"><b>Contado</b> ${p.cnt ? fN(p.q) : '—'} (${p.cnt}/${p.n} end.)</span>${ve && p.dif != null ? `<span class="chip" style="color:${p.dif ? 'var(--div)' : 'var(--ok)'}"><b>Diferença</b> ${p.dif > 0 ? '+' : ''}${fN(p.dif)}</span>` : ''}</div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Endereço</th><th>Equipe</th>${ve ? '<th class="num">Sistema</th>' : ''}<th class="num">Contado</th>${ve ? '<th class="num">Dif.</th>' : ''}<th>Status</th><th>Contador</th><th></th></tr></thead><tbody>
+    ${p.its.sort((a, b) => natCmp(a.local, b.local)).map(i => `<tr data-k="${esc(i.k)}"><td><b>${esc(i.local)}</b></td><td>${esc(nomeEqs(i.eqs)) || '—'}</td>${ve ? `<td class="num mono">${fN(i.est)}</td>` : ''}<td class="num mono">${fN(i.q)}</td>${ve ? `<td class="num mono ${i.dif < 0 ? 'neg' : i.dif > 0 ? 'pos' : ''}">${i.dif == null ? '—' : (i.dif > 0 ? '+' : '') + fN(i.dif)}</td>` : ''}<td>${stB(ve ? i.st : (i.q != null ? 'cnt' : i.st))}${i.n > 1 ? ` <span class="chip">${i.n}ª</span>` : ''}</td><td>${i.last ? esc(i.last.nome) + ' <small class="muted">' + fDT(i.last.em) + '</small>' : '—'}</td>
+      <td style="white-space:nowrap">${i.n ? `<button class="btn sm ghost" data-h title="Histórico">${ic('hist')}</button>` : ''}${pode('recontagem') && i.st === 'div' && invAberto() ? `<button class="btn sm ghost" data-r title="Solicitar recontagem">${ic('recont')}</button>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` });
+  $$('[data-h]', m.el).forEach(b => b.onclick = () => dlgHist(compute().byKey[b.closest('tr').dataset.k]));
+  $$('[data-r]', m.el).forEach(b => b.onclick = async () => { const k = b.closest('tr').dataset.k; try { await B.update({ [`contagens/${S.invId}/${k}/rec`]: true, [`contagens/${S.invId}/${k}/recPor`]: S.nome }); b.remove(); toast('Recontagem solicitada'); } catch (e) { toast(errMsg(e), 'err'); } });
 }
 
 /* ---------- Equipes ---------- */
