@@ -678,7 +678,7 @@ function pode(acao) {
 /* ===================== Estado ===================== */
 const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
-  inv: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
+  inv: {}, eqAll: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
   f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
@@ -741,20 +741,33 @@ let rq = 0;
 function dirty() { VER++; if (rq) return; rq = requestAnimationFrame(() => { rq = 0; refresh(); }); }
 function subscribeInv() {
   unsubInv.forEach(f => f()); unsubInv = [];
-  S.itens = {}; S.cont = {}; S.eq = {}; S.ls = {}; S.loaded = { itens: false, cont: false }; prevDone = null; VER++;
+  S.itens = {}; S.cont = {}; S.eq = (S.eqAll && S.eqAll[S.invId]) || {}; S.ls = {}; S.loaded = { itens: false, cont: false }; prevDone = null; VER++;
   if (!S.invId) { refresh(); return; }
   const id = S.invId;
   unsubInv = [
     B.on('itens/' + id, v => { S.itens = v || {}; S.loaded.itens = true; dirty(); }),
     B.on('contagens/' + id, v => { S.cont = v || {}; S.loaded.cont = true; dirty(); }),
-    B.on('equipes/' + id, v => { S.eq = v || {}; dirty(); }),
     B.on('locStatus/' + id, v => { S.ls = v || {}; })
   ];
 }
+/* Inventários que esta pessoa pode ver/escolher */
+function meusEnderecos(invId) { const n = new Set(); for (const e of Object.values(S.eqAll[invId] || {})) if (e.membros && e.membros[S.me.uid] || e.supervisor === S.me.uid) Object.keys(e.locais || {}).forEach(l => n.add(l)); return n.size; }
+function invsVisiveis() {
+  const ids = Object.keys(S.inv).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
+  if (S.perfil === 'admin' || S.perfil === 'supervisor') return ids;
+  return ids.filter(i => S.inv[i].status !== 'encerrado' && (pode('todasLocacoes') || meusEnderecos(i) > 0));
+}
+function trocarInv(id) { if (!id || id === S.invId) return; S.invId = id; LS.set('oe_inv_atual', id); sessionStorage.setItem('oe_inv_escolhido', '1'); S.loc = null; subscribeInv(); renderInvSel(); if (S.view) go(S.view); toast('Inventário: ' + S.inv[id].nome, 'info'); }
+function dlgEscolherInv(obrig) {
+  const ids = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado');
+  const m = modal({ title: `${ic('caixa')} Qual inventário você vai ${S.perfil === 'contador' ? 'contar' : 'acompanhar'}?`, body: `<div class="grid" style="gap:10px">${ids.map(i => { const v = S.inv[i], imp = v.ultimaImportacao || {}, me = meusEnderecos(i);
+      return `<button class="lc" data-i="${i}" style="text-align:left;width:100%;${i === S.invId ? 'border-color:var(--g)' : ''}"><div class="av" style="background:${avColor(i)};border-radius:12px">${ic('caixa')}</div><div class="grow" style="min-width:0"><div class="nm">${esc(v.nome)}</div><small>${imp.total ? fN(imp.total) + ' itens' : 'sem base importada'}${me ? ` · <b>${me} endereço(s) da sua equipe</b>` : ''}${imp.arquivo ? ' · base: ' + esc(imp.arquivo) : ''}</small></div>${i === S.invId ? '<span class="chip">atual</span>' : ic('prox')}</button>`; }).join('') || '<div class="empty">Nenhum inventário aberto para você.</div>'}</div>` });
+  $$('[data-i]', m.el).forEach(b => b.onclick = () => { m.close(); if (b.dataset.i === S.invId) sessionStorage.setItem('oe_inv_escolhido', '1'); else trocarInv(b.dataset.i); });
+}
 function escolherInv() {
-  const ids = Object.keys(S.inv);
-  if (S.invId && S.inv[S.invId]) return false;
-  const abertos = ids.filter(i => S.inv[i].status !== 'encerrado').sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
+  const ids = invsVisiveis();
+  if (S.invId && ids.includes(S.invId)) return false;
+  const abertos = ids.filter(i => S.inv[i].status !== 'encerrado');
   const novo = abertos[0] || ids[0] || null;
   if (novo !== S.invId) { S.invId = novo; LS.set('oe_inv_atual', novo); return true; }
   return false;
@@ -790,7 +803,11 @@ function startApp() {
     const mudou = S.perfil && S.perfil !== p.perfil;
     S.perfil = p.perfil; S.nome = p.nome;
     if (!started) { started = true; renderShell(); B.on('config/permissoes', v => { S.perms = v || {}; if (S.view) { renderNav(); } });
-      B.on('inventarios', v => { S.inv = v || {}; if (escolherInv() || !unsubInv.length) subscribeInv(); renderInvSel(); dirty(); });
+      let carregou = { inv: false, eq: false };
+      const pronto = () => { if (escolherInv() || !unsubInv.length) subscribeInv(); renderInvSel(); dirty();
+        if (carregou.inv && carregou.eq && !carregou.perg) { carregou.perg = true; const abertos = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado'); if (abertos.length > 1 && !sessionStorage.getItem('oe_inv_escolhido')) setTimeout(() => dlgEscolherInv(), 300); } };
+      B.on('equipes', v => { S.eqAll = v || {}; S.eq = S.eqAll[S.invId] || {}; carregou.eq = true; pronto(); });
+      B.on('inventarios', v => { S.inv = v || {}; carregou.inv = true; pronto(); });
     } else if (mudou) { renderShell(); }
     if (S.perfil === 'admin' && !unsubAdm) unsubAdm = B.on('solicitacoes', v => { S.sol = v || {}; renderNav(); if (S.view === 'usuarios') refresh(); });
     renderUserBits(); dirty();
@@ -914,7 +931,7 @@ function renderShell() {
   $('#scrim').onclick = () => $('#app').classList.remove('drawer');
   $('#bTema').onclick = () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; LS.set('oe_inv_tema', S.theme); document.documentElement.dataset.theme = S.theme; $('#bTema').innerHTML = ic(S.theme === 'dark' ? 'sol' : 'lua'); };
   $('#bSair').onclick = async () => { if (await confirmar('Deseja sair do sistema?', { ok: 'Sair' })) { unsubAdm && unsubAdm(); unsubAdm = null; B.signOut(); } };
-  $('#invSel').onchange = e => { S.invId = e.target.value; LS.set('oe_inv_atual', S.invId); S.loc = null; subscribeInv(); go(S.view); };
+  $('#invSel').onchange = e => trocarInv(e.target.value);
   renderNav(); renderUserBits(); renderInvSel();
   const first = NAV.find(n => n.ok());
   go(S.view && NAV.find(n => n.id === S.view && n.ok()) ? S.view : first ? first.id : 'contagem');
@@ -932,7 +949,7 @@ function renderUserBits() {
 }
 function renderInvSel() {
   const s = $('#invSel'); if (!s) return;
-  const ids = Object.keys(S.inv).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
+  const ids = invsVisiveis();
   s.innerHTML = ids.length ? ids.map(i => `<option value="${i}" ${i === S.invId ? 'selected' : ''}>${esc(S.inv[i].nome)}${S.inv[i].status === 'encerrado' ? ' (encerrado)' : ''}</option>`).join('') : '<option>Nenhum inventário</option>';
   s.disabled = !ids.length;
 }
@@ -1060,7 +1077,7 @@ VIEWS.contagem = {
   update() { if (S.loc) this.patchLoc(); else this.drawList(); },
   mountList() {
     const f = S.f.cnt;
-    this.el.innerHTML = `<div id="cntList"><div class="row" style="margin-bottom:6px">
+    this.el.innerHTML = `<div id="cntList"><div id="invStrip"></div><div class="row" style="margin-bottom:6px">
       <div class="srch grow">${ic('busca')}<input class="inp" id="lq" placeholder="Buscar locação ou código de produto…" value="${esc(f.lq)}"></div>
       <div class="seg" id="lsh">${[['todas', 'Todas'], ['pend', 'A contar'], ['done', 'Finalizadas']].map(([v, t]) => `<button data-v="${v}" class="${f.lshow === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     </div><div id="lbody"></div></div>`;
@@ -1070,6 +1087,9 @@ VIEWS.contagem = {
   },
   drawList() {
     const body = $('#lbody'); if (!body) return;
+    const ab = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado' || i === S.invId);
+    $('#invStrip').innerHTML = ab.length > 1 ? `<div class="row" style="margin-bottom:12px;gap:8px"><span class="muted" style="font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Inventário:</span><div class="seg" style="flex-wrap:wrap">${ab.map(i => `<button data-inv="${i}" class="${i === S.invId ? 'on' : ''}">${esc(S.inv[i].nome)}${meusEnderecos(i) && S.perfil === 'contador' ? ` (${meusEnderecos(i)})` : ''}</button>`).join('')}</div></div>` : '';
+    $$('[data-inv]', $('#invStrip')).forEach(b => b.onclick = () => trocarInv(b.dataset.inv));
     if (!invAtual()) return semInventario(body);
     const D = compute(); const f = S.f.cnt;
     let locs = minhasLocacoes(D);
@@ -1784,14 +1804,19 @@ VIEWS.base = {
 };
 function dlgInventario(id) {
   const v = id ? S.inv[id] : { nome: 'Inventário ' + new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()) };
-  const m = modal({ title: id ? 'Renomear inventário' : 'Novo inventário', body: `<div class="fld"><label class="lbl">Nome</label><input class="inp" id="iNome" value="${esc(v.nome)}"></div>${!id ? `<p class="muted" style="margin:0">Depois de criar, importe a base na área ao lado.</p>` : ''}`, foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('ok')} Salvar</button>` });
+  const outros = Object.keys(S.inv).filter(i => Object.keys(S.eqAll[i] || {}).length).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
+  const m = modal({ title: id ? 'Renomear inventário' : 'Novo inventário', body: `<div class="fld"><label class="lbl">Nome</label><input class="inp" id="iNome" value="${esc(v.nome)}"></div>${!id ? `
+    ${outros.length ? `<div class="fld"><label class="lbl">Copiar equipes de</label><select class="inp" id="iCop"><option value="">— não copiar (montar depois) —</option>${outros.map(i => `<option value="${i}">${esc(S.inv[i].nome)} (${Object.keys(S.eqAll[i]).length} equipe(s))</option>`).join('')}</select><small class="muted">Copia nome, cor, supervisor, membros e endereços. Endereços que não existirem na nova base são ignorados na contagem.</small></div>` : ''}
+    <p class="muted" style="margin:0">Cada inventário tem a <b>sua própria base</b>, contagens e equipes. Depois de criar, importe a base na área ao lado.</p>` : ''}`, foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('ok')} Salvar</button>` });
   $('#iNome', m.el).focus();
   $('[data-c]', m.el).onclick = m.close;
   $('[data-s]', m.el).onclick = async () => {
     const nome = $('#iNome', m.el).value.trim(); if (!nome) return;
     try {
       if (id) await B.set(`inventarios/${id}/nome`, nome);
-      else { const nid = B.push('inventarios'); await B.set('inventarios/' + nid, { nome, status: 'aberto', criadoEm: B.TS(), criadoPor: S.nome }); S.invId = nid; LS.set('oe_inv_atual', nid); subscribeInv(); renderInvSel(); setTimeout(() => go('base'), 50); }
+      else { const nid = B.push('inventarios'); await B.set('inventarios/' + nid, { nome, status: 'aberto', criadoEm: B.TS(), criadoPor: S.nome });
+        const cop = $('#iCop', m.el) && $('#iCop', m.el).value; if (cop) { const eqs = {}; for (const [eid, e] of Object.entries(S.eqAll[cop] || {})) eqs[B.push('x')] = { ...e, atualizadoEm: B.TS(), atualizadoPor: S.nome }; await B.set('equipes/' + nid, eqs); }
+        S.invId = nid; LS.set('oe_inv_atual', nid); subscribeInv(); renderInvSel(); setTimeout(() => go('base'), 50); }
       m.close(); toast('Inventário salvo');
     } catch (e) { toast(errMsg(e), 'err'); }
   };
