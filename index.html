@@ -725,7 +725,7 @@ function kpis(items, locList) {
   const sEst = cnt.reduce((s, i) => s + Math.abs(i.est), 0) + recC.reduce((s, i) => s + Math.abs(i.est), 0), sDif = cnt.reduce((s, i) => s + Math.abs(i.dif), 0) + recC.reduce((s, i) => s + Math.abs((i.qAnt ?? i.est) - i.est), 0);
   const sobra = cnt.filter(i => i.dif > 0).length, falta = cnt.filter(i => i.dif < 0).length;
   const done = locList.filter(l => l.done).length;
-  return { tot, cnt: cnt.length, ok, div, rec, pend: tot - cnt.length - rec, prog: tot ? cnt.length / tot : 0, acItem: aval ? ok / aval : null, acQtd: sEst ? Math.max(0, 1 - sDif / sEst) : (aval ? 1 : null), recC: recC.length, aval, sobra, falta, locTot: locList.length, locDone: done, sDif };
+  return { tot, cnt: cnt.length, ok, div, rec, pend: tot - cnt.length - rec, prog: tot ? cnt.length / tot : 0, acItem: aval ? ok / aval : null, acQtd: sEst ? Math.max(0, 1 - sDif / sEst) : (aval ? 1 : null), desvio: sEst ? Math.min(1, sDif / sEst) : (aval ? 0 : null), sEstAval: sEst, recC: recC.length, aval, sobra, falta, locTot: locList.length, locDone: done, sDif };
 }
 function eventos() {
   const ev = [];
@@ -1041,8 +1041,8 @@ VIEWS.painel = {
     </div>
     <div class="kpis">
       <div class="kpi hero"><div class="k-l">${ic('ativ')} Progresso geral</div><div class="k-v mono">${fP(K.prog)}</div><div class="k-s">${fN(K.cnt)} de ${fN(K.tot)} itens contados</div><div class="bar"><i style="width:${K.prog * 100}%"></i></div></div>
-      <div class="kpi"><div class="k-l">${ic('alvo')} Acuracidade (itens)</div><div class="k-v mono">${fP(K.acItem)}</div><div class="k-s">${fN(K.ok)} de ${fN(K.aval)} sem diferença${K.recC ? ` · <b>prévia</b>: ${K.recC} aguardando recontagem` : ''}</div></div>
-      <div class="kpi"><div class="k-l">${ic('caixa')} Acuracidade (qtd.)</div><div class="k-v mono">${fP(K.acQtd)}</div><div class="k-s">Σ |diferença| = ${fN(K.sDif)}</div></div>
+      <div class="kpi" title="De cada 100 itens contados, quantos bateram exatamente com o sistema."><div class="k-l">${ic('alvo')} Acuracidade</div><div class="k-v mono">${fP(K.acItem)}</div><div class="k-s">${fN(K.ok)} de ${fN(K.aval)} itens contados bateram com o sistema${K.recC ? ` · <b>prévia</b>: ${K.recC} aguardando recontagem` : ''}</div></div>
+      <div class="kpi" title="Soma de todas as diferenças (faltas + sobras, em unidades) dividida pelo estoque do sistema dos itens contados."><div class="k-l">${ic('caixa')} Desvio de quantidade</div><div class="k-v mono" style="color:${K.desvio ? 'var(--div)' : 'inherit'}">${fP(K.desvio)}</div><div class="k-s">${fN(K.sDif)} unid. de diferença em ${fN(K.sEstAval)} no sistema</div></div>
       <div class="kpi"><div class="k-l">${ic('alerta')} Divergências</div><div class="k-v mono" style="color:var(--div)">${fN(K.div)}</div><div class="k-s">${fN(K.falta)} faltas · ${fN(K.sobra)} sobras${K.rec ? ' · ' + K.rec + ' em recontagem' : ''}</div></div>
       <div class="kpi"><div class="k-l">${ic('pin')} Locações finalizadas</div><div class="k-v mono">${fN(K.locDone)}<span class="muted" style="font-size:20px">/${fN(K.locTot)}</span></div><div class="k-s">${fP(K.locTot ? K.locDone / K.locTot : 0)} das locações 100%</div></div>
       <div class="kpi"><div class="k-l">${ic('equipes')} Contadores ativos</div><div class="k-v mono">${ativos}</div><div class="k-s">com contagem nos últimos 15 min</div></div>
@@ -1948,7 +1948,7 @@ async function exportarExcel(items) {
   const rows = items.slice().sort((a, b) => natCmp(a.local, b.local) || natCmp(a.desc, b.desc)).map(i => ({ 'Locação': i.local, 'Cód. Local': i.codLocal, 'Cód. Produto': isNaN(+i.cod) ? i.cod : +i.cod, 'Descrição': i.desc, 'Referência': i.ref || '', 'UN': i.un, 'Controle': i.ctrl || '', 'Estoque Sistema': i.est, 'Contado': i.q, 'Diferença': i.dif, 'Status': ST[i.st][0], 'Nº Contagem': i.n || '', 'Contador': i.last ? i.last.nome : '', 'Data/Hora': i.last ? fDT(i.last.em) : '', 'Equipe': nomeEq(i.eqs), 'Fora da base': i.extra ? 'Sim' : '' }));
   const locs = D.locList.map(l => ({ 'Locação': l.local, 'Grupo': l.grp, 'Itens': l.tot, 'Contados': l.cnt, '% Contado': +(l.pct * 100).toFixed(1), 'OK': l.ok, 'Divergentes': l.div, 'Recontagem': l.rec, 'Acuracidade %': l.acc == null ? '' : +(l.acc * 100).toFixed(1), 'Finalizada': l.done ? 'Sim' : 'Não', 'Equipe': nomeEq(l.eqs) }));
   const K = kpis(D.items, D.locList);
-  const res = [['Inventário', invAtual().nome], ['Emissão', fDT(Date.now())], ['Itens', K.tot], ['Contados', K.cnt], ['Progresso %', +(K.prog * 100).toFixed(2)], ['Acuracidade itens %', K.acItem == null ? '' : +(K.acItem * 100).toFixed(2)], ['Acuracidade quantidade %', K.acQtd == null ? '' : +(K.acQtd * 100).toFixed(2)], ['Divergentes', K.div], ['Faltas', K.falta], ['Sobras', K.sobra], ['Locações finalizadas', K.locDone + '/' + K.locTot]];
+  const res = [['Inventário', invAtual().nome], ['Emissão', fDT(Date.now())], ['Itens', K.tot], ['Contados', K.cnt], ['Progresso %', +(K.prog * 100).toFixed(2)], ['Acuracidade % (itens que bateram)', K.acItem == null ? '' : +(K.acItem * 100).toFixed(2)], ['Desvio de quantidade %', K.desvio == null ? '' : +(K.desvio * 100).toFixed(2)], ['Divergentes', K.div], ['Faltas', K.falta], ['Sobras', K.sobra], ['Locações finalizadas', K.locDone + '/' + K.locTot]];
   const wb = XLSX.utils.book_new();
   const w1 = XLSX.utils.json_to_sheet(rows); w1['!cols'] = [14, 12, 11, 50, 14, 6, 10, 12, 10, 10, 12, 10, 20, 16, 18, 10].map(w => ({ wch: w })); w1['!autofilter'] = { ref: w1['!ref'] };
   XLSX.utils.book_append_sheet(wb, w1, 'Conferência');
@@ -2044,14 +2044,14 @@ const ordLoc = (a, b) => natCmp(a.local, b.local) || natCmp(a.desc, b.desc);
 function specRel(tipo, o) {
   const { D, items, locs, fx } = filtrar(o); const K = kpis(items, locs); const est = o.est !== false;
   const sub = `Posição em ${fDT(Date.now())}${fx ? ' · Filtro: ' + fx : ''}`;
-  const kBase = [['Itens', K.tot], ['Contados', K.cnt], ['Progresso', K.prog, 'pct'], ['Acuracidade itens', K.acItem, 'pct'], ['Acuracidade qtd.', K.acQtd, 'pct'], ['Divergentes', K.div]];
+  const kBase = [['Itens', K.tot], ['Contados', K.cnt], ['Progresso', K.prog, 'pct'], ['Acuracidade', K.acItem, 'pct'], ['Desvio de quantidade', K.desvio, 'pct'], ['Divergentes', K.div]];
   const tira = arr => est ? arr : arr.filter(c => !['est', 'dif', 'difp'].includes(c));
   if (tipo === 'divergencias') {
     const its = items.filter(i => i.st === 'div').sort(ordLoc); const fal = its.filter(i => i.dif < 0), sob = its.filter(i => i.dif > 0);
     const t = tabItens(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'est', 'q', 'dif', 'difp', 'quem', 'n']);
     t.cols.splice(10, 0, { h: 'Tipo', w: 11, xw: 8 }); t.rows.forEach((r, ix) => r.splice(10, 0, its[ix].dif < 0 ? 'Falta' : 'Sobra'));
     t.tot = ['Totais', '', `${fal.length} faltas · ${sob.length} sobras`, '', '', '', its.reduce((s, i) => s + i.est, 0), its.reduce((s, i) => s + i.q, 0), its.reduce((s, i) => s + i.dif, 0), '', '', '', ''];
-    return { titulo: 'Relatório de Divergências', sub, land: true, sig: true, kpis: [['Divergentes', its.length], ['Faltas (itens)', fal.length], ['Sobras (itens)', sob.length], ['Soma faltas', fal.reduce((s, i) => s + i.dif, 0), 'num'], ['Soma sobras', sob.reduce((s, i) => s + i.dif, 0), 'num'], ['Acuracidade itens', K.acItem, 'pct']], secoes: [{ t: 'Itens divergentes', ...t }] };
+    return { titulo: 'Relatório de Divergências', sub, land: true, sig: true, kpis: [['Divergentes', its.length], ['Faltas (itens)', fal.length], ['Sobras (itens)', sob.length], ['Soma faltas', fal.reduce((s, i) => s + i.dif, 0), 'num'], ['Soma sobras', sob.reduce((s, i) => s + i.dif, 0), 'num'], ['Acuracidade', K.acItem, 'pct']], secoes: [{ t: 'Itens divergentes', ...t }] };
   }
   if (tipo === 'contados') {
     const its = items.filter(i => i.st === 'ok' || i.st === 'div').sort(ordLoc);
@@ -2075,7 +2075,7 @@ function specRel(tipo, o) {
     cols.push({ h: '1ª contagem', w: 17, xw: 11, num: 1 }, { h: 'Recontagem', w: 17, xw: 11, num: 1 }); if (est) cols.push({ h: 'Dif. final', w: 15, xw: 10, num: 1, dif: 1 });
     cols.push({ h: 'Resultado', w: 30, xw: 22 }, { h: 'Contou / Recontou', w: 34, xw: 26 });
     const rows = its.map(i => { const a = r(i, 1), z = i.n >= 2 ? r(i, i.n) : null; const row = [i.local, codV(i.cod), i.desc, i.ref || '', i.un, i.ctrl || '']; if (est) row.push(i.est); row.push(a ? a.q : null, z ? z.q : null); if (est) row.push(i.st === 'rec' ? null : i.dif); row.push(res(i), [a && a.nome, z && z.nome].filter(Boolean).join(' / ')); return row; });
-    return { titulo: 'Relatório de Recontagens', sub, land: true, sig: true, kpis: [['Itens recontados', its.filter(i => i.st !== 'rec').length], ['Aguardando', its.filter(i => i.st === 'rec').length], ['Bateram', its.filter(i => i.st === 'ok').length], ['Div. confirmadas', its.filter(i => i.st === 'div').length], ['Acuracidade itens', K.acItem, 'pct']], secoes: [{ t: 'Recontagens', cols, rows }] };
+    return { titulo: 'Relatório de Recontagens', sub, land: true, sig: true, kpis: [['Itens recontados', its.filter(i => i.st !== 'rec').length], ['Aguardando', its.filter(i => i.st === 'rec').length], ['Bateram', its.filter(i => i.st === 'ok').length], ['Div. confirmadas', its.filter(i => i.st === 'div').length], ['Acuracidade', K.acItem, 'pct']], secoes: [{ t: 'Recontagens', cols, rows }] };
   }
   if (tipo === 'locacao' || tipo === 'ficha') {
     const ficha = tipo === 'ficha';
@@ -2142,9 +2142,12 @@ async function gerarPDF(sp) {
     sp.kpis.forEach((k, ix) => { const cx = M + (ix % per) * (bw + gap), cy = y + Math.floor(ix / per) * (bh + gap);
       doc.setFillColor(246, 249, 246); doc.setDrawColor(215, 224, 217); doc.setLineWidth(.2); doc.roundedRect(cx, cy, bw, bh, 1.5, 1.5, 'FD');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(6.2); doc.setTextColor(90, 102, 94); doc.text(String(k[0]).toUpperCase(), cx + 2.5, cy + 4.3);
-      doc.setFontSize(12.5); const red = /diverg|falta/i.test(k[0]); doc.setTextColor(...(red ? [204, 51, 40] : VERDE));
+      doc.setFontSize(12.5); const red = /diverg|falta|desvio/i.test(k[0]); doc.setTextColor(...(red ? [204, 51, 40] : VERDE));
       doc.text(k[2] === 'pct' ? fP(k[1]) : typeof k[1] === 'number' ? fN(k[1]) : String(k[1]), cx + 2.5, cy + 10.6); });
     y += Math.ceil(sp.kpis.length / per) * (bh + gap) + 3;
+    if (sp.kpis.some(k => /acuracidade|desvio/i.test(k[0]))) { doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(100);
+      const ln = doc.splitTextToSize('Acuracidade = % dos itens contados que bateram exatamente com o sistema.   Desvio de quantidade = soma das diferenças (faltas + sobras, em unidades) ÷ estoque do sistema dos itens contados.', W - 2 * M);
+      doc.text(ln, M, y); y += ln.length * 3.2 + 2; }
   }
   const secoes = sp.secoes || [];
   secoes.forEach((s, si) => {
@@ -2237,7 +2240,7 @@ function abrirRelatorio(tipo, o) {
   const K = kpis(items, locs); const est = o.est;
   const stTx = s => `<span class="rp-st rp-${s}">${ST[s][0]}</span>`;
   const dif = i => i.dif == null ? '—' : (i.dif > 0 ? '+' : '') + fN(i.dif);
-  const kbox = `<div class="rp-k"><div><small>Itens</small><b>${fN(K.tot)}</b></div><div><small>Contados</small><b>${fN(K.cnt)}</b></div><div><small>Progresso</small><b>${fP(K.prog)}</b></div><div><small>Acuracidade itens</small><b>${fP(K.acItem)}</b></div><div><small>Acuracidade qtd.</small><b>${fP(K.acQtd)}</b></div><div><small>Divergentes</small><b style="color:#cc3328">${fN(K.div)}</b></div></div>`;
+  const kbox = `<div class="rp-k"><div><small>Itens</small><b>${fN(K.tot)}</b></div><div><small>Contados</small><b>${fN(K.cnt)}</b></div><div><small>Progresso</small><b>${fP(K.prog)}</b></div><div><small>Acuracidade</small><b>${fP(K.acItem)}</b></div><div><small>Desvio de quantidade</small><b style="color:#cc3328">${fP(K.desvio)}</b></div><div><small>Divergentes</small><b style="color:#cc3328">${fN(K.div)}</b></div></div>`;
   let html = '', titulo = '', land = false;
   if (tipo === 'resumo') {
     titulo = 'Resumo Gerencial do Inventário';
