@@ -509,6 +509,7 @@ const IC = {
   print:'<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
   edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   lixo:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+  mapa:'<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3Z"/><path d="M9 3v15M15 6v15"/>',
   pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2"/>',
   alvo:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
@@ -654,6 +655,7 @@ const SO_ADMIN = [
 const PERM_CFG = [
   ['painel', 'Ver painel em tempo real', { supervisor: true, contador: false }],
   ['contar', 'Registrar contagens', { supervisor: true, contador: true }],
+  ['mapear', 'Mapear itens (marcar se está no físico)', { supervisor: true, contador: true }],
   ['verEstoque', 'Ver quantidade do sistema na contagem', { supervisor: true, contador: true }],
   ['conferencia', 'Ver divergências / conferência', { supervisor: true, contador: false }],
   ['recontagem', 'Solicitar recontagem', { supervisor: true, contador: false }],
@@ -679,7 +681,7 @@ const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
   inv: {}, eqAll: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
-  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
+  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
 };
 document.documentElement.dataset.theme = S.theme;
@@ -702,16 +704,18 @@ function compute() {
       else if (n === 1 && recAuto()) { st = 'rec'; auto = true; } // divergência na 1ª contagem → recontagem automática
       else { q = last.q; st = 'div'; }
     }
-    const o = { k, ...it, est: it.est || 0, q, st, auto, qAnt: last ? last.q : null, dif: q == null ? null : +(q - (it.est || 0)).toFixed(6), n, last, rec, rounds, eqs: lk2eq[it.lk] || [] };
+    const mp = S.map && S.map[k];
+    const o = { k, ...it, est: it.est || 0, q, st, auto, mp: mp ? mp.s : null, mpU: mp || null, qAnt: last ? last.q : null, dif: q == null ? null : +(q - (it.est || 0)).toFixed(6), n, last, rec, rounds, eqs: lk2eq[it.lk] || [] };
     items.push(o); byKey[k] = o;
     let L = locs[it.lk];
-    if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, recC: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
+    if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, recC: 0, mOk: 0, mNao: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
     L.itens.push(o); L.tot++;
     if (st === 'ok' || st === 'div') L.cnt++;
+    if (o.mp === 'ok') L.mOk++; else if (o.mp === 'nao') L.mNao++;
     if (st === 'ok') L.ok++; if (st === 'div') L.div++; if (st === 'rec') { L.rec++; if (n >= 1) L.recC++; }
     for (const r of Object.values(rounds)) if (r && r.em) { L.first = Math.min(L.first, r.em); L.last = Math.max(L.last, r.em); }
   }
-  for (const L of Object.values(locs)) { L.aval = L.ok + L.div + L.recC; L.acc = L.aval ? L.ok / L.aval : null; L.pct = L.tot ? L.cnt / L.tot : 0; L.done = L.tot > 0 && L.cnt === L.tot; L.itens.sort((a, b) => natCmp(a.desc, b.desc)); }
+  for (const L of Object.values(locs)) { L.mPct = L.tot ? (L.mOk + L.mNao) / L.tot : 0; L.mDone = L.tot > 0 && L.mOk + L.mNao === L.tot; L.aval = L.ok + L.div + L.recC; L.acc = L.aval ? L.ok / L.aval : null; L.pct = L.tot ? L.cnt / L.tot : 0; L.done = L.tot > 0 && L.cnt === L.tot; L.itens.sort((a, b) => natCmp(a.desc, b.desc)); }
   const locList = Object.values(locs).sort((a, b) => natCmp(a.local, b.local));
   C = { v: VER, items, byKey, locs, locList, inv, lk2eq };
   return C;
@@ -751,12 +755,13 @@ let rq = 0;
 function dirty() { VER++; if (rq) return; rq = requestAnimationFrame(() => { rq = 0; refresh(); }); }
 function subscribeInv() {
   unsubInv.forEach(f => f()); unsubInv = [];
-  S.itens = {}; S.cont = {}; S.eq = (S.eqAll && S.eqAll[S.invId]) || {}; S.ls = {}; S.loaded = { itens: false, cont: false }; prevDone = null; VER++;
+  S.itens = {}; S.cont = {}; S.eq = (S.eqAll && S.eqAll[S.invId]) || {}; S.ls = {}; S.map = {}; S.loaded = { itens: false, cont: false }; prevDone = null; VER++;
   if (!S.invId) { refresh(); return; }
   const id = S.invId;
   unsubInv = [
     B.on('itens/' + id, v => { S.itens = v || {}; S.loaded.itens = true; dirty(); }),
     B.on('contagens/' + id, v => { S.cont = v || {}; S.loaded.cont = true; dirty(); }),
+    B.on('mapeamento/' + id, v => { S.map = v || {}; dirty(); }),
     B.on('locStatus/' + id, v => { S.ls = v || {}; })
   ];
 }
@@ -771,7 +776,7 @@ function invsVisiveis() {
 function trocarInv(id) { if (!id || id === S.invId) return; S.invId = id; LS.set('oe_inv_atual', id); sessionStorage.setItem('oe_inv_escolhido', '1'); S.loc = null; subscribeInv(); renderInvSel(); if (S.view) go(S.view); toast('Inventário: ' + S.inv[id].nome, 'info'); }
 function dlgEscolherInv(obrig) {
   if ($('#dlgInv')) return;
-  const ids = invsVisiveis();
+  const ids = invsVisiveis().filter(i => S.inv[i].status !== 'encerrado'); // só inventários ativos
   if (!ids.length) return;
   const m = modal({ fixo: !!obrig, title: `${ic('caixa')} Qual inventário você vai ${S.perfil === 'contador' ? 'contar' : 'acompanhar'}?`, body: `<div class="grid" style="gap:10px">${ids.map(i => { const v = S.inv[i], imp = v.ultimaImportacao || {}, me = meusEnderecos(i);
       return `<button class="lc" data-i="${i}" style="text-align:left;width:100%;${i === S.invId ? 'border-color:var(--g)' : ''}"><div class="av" style="background:${avColor(i)};border-radius:12px">${ic('caixa')}</div><div class="grow" style="min-width:0"><div class="nm">${esc(v.nome)}</div><small>${imp.total ? fN(imp.total) + ' itens' : 'sem base importada'}${me ? ` · <b>${me} endereço(s) da sua equipe</b>` : (S.perfil === 'contador' ? ' · todos os endereços liberados' : '')}${imp.arquivo ? ' · base: ' + esc(imp.arquivo) : ''}</small></div>${S.inv[i].status === 'encerrado' ? '<span class="st st-div">encerrado</span>' : ''}${i === S.invId ? '<span class="chip">último usado</span>' : ic('prox')}</button>`; }).join('')}</div>` });
@@ -906,6 +911,7 @@ const NAV = [
   { id: 'painel', t: 'Painel', ic: 'painel', ok: () => pode('painel') },
   { id: 'contagem', t: 'Contagem', ic: 'contagem', ok: () => pode('contar') },
   { id: 'recontagem', t: 'Recontagem', ic: 'recont', ok: () => pode('contar') },
+  { id: 'mapeamento', t: 'Mapeamento', ic: 'mapa', ok: () => pode('mapear') },
   { id: 'conferencia', t: 'Divergências', ic: 'alerta', ok: () => pode('conferencia') },
   { id: 'enderecos', t: 'Endereços', ic: 'pin', ok: () => pode('enderecos') },
   { id: 'itens', t: 'Itens', ic: 'caixa', ok: () => pode('itens') },
@@ -1413,6 +1419,111 @@ function dlgHist(i) {
   modal({ title: `Histórico · ${esc(i.cod)}`, body: `<div class="muted" style="margin-bottom:10px">${esc(i.desc)}<br>${esc(i.local)} · Estoque sistema: <b>${fN(i.est)} ${esc(i.un)}</b></div>
     <table class="tbl"><thead><tr><th>Contagem</th><th class="num">Qtd.</th><th class="num">Dif.</th><th>Contador</th><th>Data/hora</th></tr></thead><tbody>${rs.map(([r, c]) => `<tr><td>${r.slice(1)}ª</td><td class="num mono"><b>${fN(c.q)}</b></td><td class="num mono">${fN(c.q - i.est)}</td><td>${esc(c.nome)}</td><td>${fDT(c.em)}</td></tr>`).join('')}</tbody></table>
     ${i.rec ? `<p style="color:var(--rec);font-weight:600">Recontagem solicitada${S.cont[i.k] && S.cont[i.k].recPor ? ' por ' + esc(S.cont[i.k].recPor) : ''}.</p>` : ''}` });
+}
+
+/* ---------- Mapeamento ---------- */
+const MST = { ok: ['No físico', 'st-ok', 'ok'], nao: ['Não encontrado', 'st-div', 'x'], pend: ['A mapear', 'st-pend', 'rel'] };
+const mstB = s => `<span class="st ${MST[s][1]}">${ic(MST[s][2])}${MST[s][0]}</span>`;
+function specMapa(locs, filtroTx) {
+  const its = locs.flatMap(l => l.itens).sort(ordLoc);
+  const st = i => MST[i.mp || 'pend'][0];
+  const cols = [{ h: 'Endereço', w: 22, xw: 14 }, { h: 'Código', w: 13, xw: 10 }, { h: 'Descrição', xw: 50 }, { h: 'Referência', w: 20, xw: 14 }, { h: 'UN', w: 9, xw: 5 }, { h: 'Controle', w: 20, xw: 14 }, { h: 'Quantidade', w: 18, xw: 11, num: 1 }, { h: 'Mapeamento', w: 25, xw: 16, st: 1 }, { h: 'Mapeado por', w: 28, xw: 18 }, { h: 'Data/hora', w: 26, xw: 16 }];
+  const rows = its.map(i => [i.local, codV(i.cod), i.desc, i.ref || '', i.un || '', i.ctrl || '', i.est, st(i), i.mpU ? i.mpU.nome : '', i.mpU ? fDT(i.mpU.em) : '']);
+  const ok = its.filter(i => i.mp === 'ok').length, nao = its.filter(i => i.mp === 'nao').length;
+  return { titulo: 'Relatório de Mapeamento', sub: `Posição em ${fDT(Date.now())}${filtroTx ? ' · Filtro: ' + filtroTx : ''}`, land: true,
+    kpis: [['Itens', its.length], ['No físico', ok], ['Não encontrados', nao], ['A mapear', its.length - ok - nao], ['Mapeado', its.length ? (ok + nao) / its.length : 0, 'pct'], ['Endereços 100%', locs.filter(l => l.mDone).length]],
+    secoes: [{ t: 'Mapeamento', cols, rows }] };
+}
+VIEWS.mapeamento = {
+  mount(el) { this.el = el; S.mloc ? this.mountLoc() : this.mountList(); },
+  update() { if (S.mloc) this.drawItems(); else this.drawList(); },
+  mountList() {
+    const f = S.f.map;
+    this.el.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row">
+        <div class="grow" style="min-width:220px"><div class="cond" style="font-size:22px;font-weight:700">${ic('mapa')} Mapeamento</div><div class="muted" style="font-size:13px">Confira se cada item está no endereço e marque <b>No físico</b>. Não é contagem: a quantidade mostrada é a do sistema.</div></div>
+        <div class="srch" style="flex:1;min-width:200px">${ic('busca')}<input class="inp" id="mlq" placeholder="Buscar endereço ou código…" value="${esc(f.lq)}"></div>
+        <div class="seg" id="mlsh">${[['todas', 'Todos'], ['pend', 'A mapear'], ['done', 'Mapeados']].map(([v, t]) => `<button data-v="${v}" class="${f.lshow === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+        ${pode('relatorios') ? `<button class="btn" id="mP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="mX">${ic('download')} Excel</button>` : ''}
+      </div></div><div id="mK" class="kpis"></div><div id="mBody"></div>`;
+    $('#mlq').oninput = e => { f.lq = e.target.value; this.drawList(); };
+    $$('#mlsh button').forEach(b => b.onclick = () => { f.lshow = b.dataset.v; $$('#mlsh button').forEach(x => x.classList.toggle('on', x === b)); this.drawList(); });
+    const p = $('#mP'); if (p) p.onclick = () => exportar(specMapa(this.locs(), ''), 'pdf', null, p);
+    const x = $('#mX'); if (x) x.onclick = () => exportar(specMapa(this.locs(), ''), 'xls', null, x);
+    this.drawList();
+  },
+  locs() { return minhasLocacoes(compute()); },
+  drawList() {
+    const body = $('#mBody'); if (!body) return; if (!invAtual()) return semInventario(body);
+    const f = S.f.map; const all = this.locs(); let locs = all;
+    const its = all.flatMap(l => l.itens); const ok = its.filter(i => i.mp === 'ok').length, nao = its.filter(i => i.mp === 'nao').length;
+    $('#mK').innerHTML = `
+      <div class="kpi hero"><div class="k-l">${ic('pin')} Mapeado</div><div class="k-v mono">${fP(its.length ? (ok + nao) / its.length : 0)}</div><div class="k-s">${fN(ok + nao)} de ${fN(its.length)} itens</div><div class="bar"><i style="width:${its.length ? (ok + nao) / its.length * 100 : 0}%"></i></div></div>
+      <div class="kpi"><div class="k-l">${ic('ok')} No físico</div><div class="k-v mono" style="color:var(--ok)">${fN(ok)}</div></div>
+      <div class="kpi"><div class="k-l">${ic('x')} Não encontrados</div><div class="k-v mono" style="color:var(--div)">${fN(nao)}</div></div>
+      <div class="kpi"><div class="k-l">${ic('caixa')} Endereços 100%</div><div class="k-v mono">${fN(all.filter(l => l.mDone).length)}<span class="muted" style="font-size:20px">/${fN(all.length)}</span></div></div>`;
+    if (f.lq) { const q = fold(f.lq); locs = locs.filter(l => fold(l.local).includes(q) || l.itens.some(i => fold(i.cod) === q)); }
+    if (f.lshow === 'pend') locs = locs.filter(l => !l.mDone); if (f.lshow === 'done') locs = locs.filter(l => l.mDone);
+    const grp = {}; locs.forEach(l => (grp[l.grp] = grp[l.grp] || []).push(l));
+    body.innerHTML = Object.entries(grp).map(([g, ls]) => `<div class="grp-t">${esc(g)}</div><div class="loc-grid">${ls.map(l => `
+      <div class="lc ${l.mDone ? 'done' : ''}" data-lk="${esc(l.lk)}">${ring(l.mPct, 48)}<div style="min-width:0"><div class="nm">${esc(l.local)}</div><small>${l.mOk + l.mNao}/${l.tot} itens${l.mNao ? ` · <b style="color:var(--div)">${l.mNao} não encontrado(s)</b>` : ''}${l.mDone ? ' · ✓ mapeado' : ''}</small></div></div>`).join('')}</div>`).join('') || `<div class="card empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`;
+    $$('.lc', body).forEach(c => c.onclick = () => { S.mloc = c.dataset.lk; S.f.map.q = ''; S.f.map.show = 'pend'; this.mountLoc(); window.scrollTo(0, 0); });
+  },
+  mountLoc() {
+    const D = compute(); const L = D.locs[S.mloc]; if (!L) { S.mloc = null; return this.mountList(); }
+    const f = S.f.map;
+    this.el.innerHTML = `<div class="cnt-head"><div class="card">
+        <div class="row"><button class="icb" id="mBack" title="Voltar">${ic('voltar')}</button>
+          <div class="grow" style="min-width:160px"><div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">Mapeamento · ${esc(L.grp)}</div><h2>${esc(L.local)}</h2></div>
+          <div style="text-align:right"><div class="cond mono" style="font-size:26px;font-weight:700" id="mPct"></div><div class="muted" style="font-size:12.5px" id="mCnt"></div></div></div>
+        <div class="bar" style="margin:10px 0 12px;height:10px"><i id="mBar"></i></div>
+        <div class="row"><div class="srch grow">${ic('busca')}<input class="inp" id="mq" placeholder="Código, descrição, referência ou controle…" value="${esc(f.q)}"></div>
+          <div class="seg" id="msh">${[['pend', 'A mapear'], ['todos', 'Todos'], ['ok', 'No físico'], ['nao', 'Não encontrados']].map(([v, t]) => `<button data-v="${v}" class="${f.show === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+          ${invAberto() ? `<button class="btn sm" id="mAll" title="Marca como No físico todos os itens ainda não mapeados deste endereço">${ic('ok')} Todos no físico</button>` : ''}</div>
+      </div></div><div class="items" id="mItems"></div>`;
+    $('#mBack').onclick = () => { S.mloc = null; this.mountList(); };
+    $('#mq').oninput = e => { f.q = e.target.value; this.drawItems(); };
+    $$('#msh button').forEach(b => b.onclick = () => { f.show = b.dataset.v; $$('#msh button').forEach(x => x.classList.toggle('on', x === b)); this.drawItems(); });
+    const ma = $('#mAll'); if (ma) ma.onclick = async () => { const L2 = compute().locs[S.mloc]; const pend = L2.itens.filter(i => !i.mp);
+      if (!pend.length) return toast('Nenhum item pendente', 'info');
+      if (!(await confirmar(`Marcar <b>${pend.length}</b> item(ns) de <b>${esc(L2.local)}</b> como <b>No físico</b>?`, { ok: 'Marcar todos' }))) return;
+      await marcarMapa(pend.map(i => i.k), 'ok'); };
+    this.drawItems();
+  },
+  drawItems() {
+    const D = compute(); const L = D.locs[S.mloc]; const box = $('#mItems'); if (!L || !box) return;
+    const f = S.f.map;
+    $('#mPct').textContent = fP(L.mPct, 0); $('#mCnt').textContent = `${L.mOk + L.mNao}/${L.tot} itens`; $('#mBar').style.width = L.mPct * 100 + '%'; $('#mBar').style.background = L.mDone ? 'var(--ok)' : '';
+    let its = L.itens;
+    if (f.q) { const q = fold(f.q); its = its.filter(i => fold(i.cod).includes(q) || fold(i.desc).includes(q) || fold(i.ref).includes(q) || fold(i.ctrl).includes(q)); }
+    if (f.show === 'pend') its = its.filter(i => !i.mp); else if (f.show !== 'todos') its = its.filter(i => i.mp === f.show);
+    const dis = invAberto() ? '' : 'disabled';
+    box.innerHTML = its.map(i => `<div class="it s-${i.mp === 'ok' ? 'ok' : i.mp === 'nao' ? 'div' : 'pend'}" data-k="${esc(i.k)}">
+        <div style="min-width:0">
+          <div class="cd"><span class="mono">${esc(i.cod)}</span>${mstB(i.mp || 'pend')}</div>
+          <div class="ds">${esc(i.desc)}</div>
+          <div class="meta"><span class="chip" style="font-size:13px;border-color:var(--g)"><b>CONTROLE</b> ${esc(i.ctrl || '—')}</span><span class="chip"><b>REF</b> ${esc(i.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(i.un || '—')}</span></div>
+        </div>
+        <div class="qbox">
+          <div class="est">Quantidade<b class="mono" style="font-size:22px">${fN(i.est)} <small style="font-size:13px">${esc(i.un || '')}</small></b></div>
+          <button class="btn ${i.mp === 'nao' ? 'dan' : ''}" data-m="nao" title="Não encontrado no endereço" ${dis} style="height:46px">${ic('x')}<span class="hide-m">Não está</span></button>
+          <button class="btn ${i.mp === 'ok' ? 'pri' : ''}" data-m="ok" title="Está no físico" ${dis} style="height:46px;min-width:110px;justify-content:center">${ic('ok')} OK</button>
+        </div>
+        ${i.mpU ? `<div class="who"><span>${ic('pin')} ${esc(i.mpU.nome)} · ${fDT(i.mpU.em)}</span></div>` : ''}
+      </div>`).join('') || `<div class="card empty">${ic('ok')}<div>${f.show === 'pend' ? 'Todos os itens deste endereço já foram mapeados.' : 'Nenhum item neste filtro.'}</div></div>`;
+    $$('[data-m]', box).forEach(b => b.onclick = async () => { const k = b.closest('.it').dataset.k; const i = compute().byKey[k];
+      const novo = i.mp === b.dataset.m ? null : b.dataset.m; // clicar de novo desmarca
+      if (f.show === 'pend' && novo) { const r = b.closest('.it'); r.style.transition = 'opacity .3s, transform .3s'; r.style.opacity = '0'; r.style.transform = 'translateX(40px)'; }
+      await marcarMapa([k], novo); });
+  }
+};
+async function marcarMapa(keys, valor) {
+  if (!invAberto()) return toast('Inventário encerrado', 'err');
+  const D = compute(); const L = D.locs[D.byKey[keys[0]].lk]; const antes = L.mDone;
+  const up = {}; for (const k of keys) up[`mapeamento/${S.invId}/${k}`] = valor ? { s: valor, uid: S.me.uid, nome: S.nome, em: B.TS() } : null;
+  try { await B.update(up); } catch (e) { return toast(errMsg(e), 'err'); }
+  if (navigator.vibrate) navigator.vibrate(12);
+  const L2 = compute().locs[L.lk];
+  if (!antes && L2.mDone) { toast(`${L2.local} mapeado 100%${L2.mNao ? ` · ${L2.mNao} não encontrado(s)` : ''}`, 'ok', 4500); const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:450'; document.body.appendChild(cv); confete(cv, 140); setTimeout(() => cv.remove(), 4500); }
 }
 
 /* ---------- Recontagem ---------- */
