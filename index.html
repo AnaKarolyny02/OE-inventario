@@ -672,6 +672,9 @@ const PERM_CFG = [
   ['mapTodos', 'Usar "Todos no físico" (marcar o endereço inteiro de uma vez)', { supervisor: true, contador: false }, 'map'],
   ['mapAlterar', 'Alterar/desmarcar item mapeado por outra pessoa', { supervisor: true, contador: false }, 'map'],
   ['mapTodasLoc', 'Mapear em qualquer endereço (fora da equipe)', { supervisor: true, contador: false }, 'map'],
+  ['mapExtra', 'Registrar item no endereço que não está na base', { supervisor: true, contador: true }, 'map'],
+  ['mapDiverg', 'Ver divergências do mapeamento', { supervisor: true, contador: false }, 'map'],
+  ['mapTratar', 'Registrar tratativa das divergências', { supervisor: true, contador: false }, 'map'],
   ['mapExportar', 'Exportar relatório do mapeamento (PDF / Excel)', { supervisor: true, contador: false }, 'map']
 ];
 function pode(acao) {
@@ -688,7 +691,7 @@ const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
   inv: {}, eqAll: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
-  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
+  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, dmap: { q: '', tipo: '', tr: '', grp: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
 };
 document.documentElement.dataset.theme = S.theme;
@@ -926,11 +929,13 @@ const NAV = [
   { id: 'contagem', t: 'Contagem', ic: 'contagem', ok: () => pode('contar') && !modoMap() },
   { id: 'recontagem', t: 'Recontagem', ic: 'recont', ok: () => pode('contar') && !modoMap() },
   { id: 'mapeamento', t: 'Mapeamento', ic: 'mapa', ok: () => pode('mapear') && modoMap() },
+  { id: 'divmap', t: 'Divergências', ic: 'alerta', ok: () => pode('mapDiverg') && modoMap() },
   { id: 'conferencia', t: 'Divergências', ic: 'alerta', ok: () => pode('conferencia') && !modoMap() },
   { id: 'enderecos', t: 'Endereços', ic: 'pin', ok: () => pode('enderecos') && !modoMap() },
   { id: 'itens', t: 'Itens', ic: 'caixa', ok: () => pode('itens') && !modoMap() },
   { id: 'equipes', t: 'Equipes', ic: 'equipes', ok: () => pode('equipes') },
   { id: 'relatorios', t: 'Relatórios', ic: 'relatorios', ok: () => pode('relatorios') && !modoMap() },
+  { id: 'relmap', t: 'Relatórios', ic: 'relatorios', ok: () => pode('mapExportar') && modoMap() },
   { id: 'base', t: 'Inventários e Base', ic: 'base', ok: () => pode('importar') || pode('exportar') },
   { id: 'usuarios', t: 'Usuários', ic: 'usuarios', ok: () => pode('usuarios') },
   { id: 'permissoes', t: 'Permissões', ic: 'perm', ok: () => pode('permissoes') }
@@ -991,6 +996,7 @@ function renderInvSel() {
 }
 function go(v) {
   if (!VIEWS[v]) v = 'contagem';
+  if (v === 'relatorios' && modoMap()) v = 'relmap'; else if (v === 'relmap' && !modoMap()) v = 'relatorios';
   const nav = NAV.find(n => n.id === v); if (nav && !nav.ok()) v = (NAV.find(n => n.ok()) || {}).id || 'contagem';
   S.view = v; $('#app') && $('#app').classList.remove('drawer');
   $('#ttl').textContent = (NAV.find(n => n.id === v) || {}).t || '';
@@ -1462,8 +1468,8 @@ VIEWS.mapeamento = {
       </div></div><div id="mK" class="kpis"></div><div id="mBody"></div>`;
     $('#mlq').oninput = e => { f.lq = e.target.value; this.drawList(); };
     $$('#mlsh button').forEach(b => b.onclick = () => { f.lshow = b.dataset.v; $$('#mlsh button').forEach(x => x.classList.toggle('on', x === b)); this.drawList(); });
-    const p = $('#mP'); if (p) p.onclick = () => exportar(specMapa(this.locs(), ''), 'pdf', null, p);
-    const x = $('#mX'); if (x) x.onclick = () => exportar(specMapa(this.locs(), ''), 'xls', null, x);
+    const p = $('#mP'); if (p) p.onclick = () => exportar(specMapRel('mcompleto', {}), 'pdf', null, p);
+    const x = $('#mX'); if (x) x.onclick = () => exportar(specMapRel('mcompleto', {}), 'xls', null, x);
     this.drawList();
   },
   locs() { return minhasLocacoes(compute()); },
@@ -1493,11 +1499,13 @@ VIEWS.mapeamento = {
         <div class="bar" style="margin:10px 0 12px;height:10px"><i id="mBar"></i></div>
         <div class="row"><div class="srch grow">${ic('busca')}<input class="inp" id="mq" placeholder="Código, descrição, referência ou controle…" value="${esc(f.q)}"></div>
           <div class="seg" id="msh">${[['pend', 'A mapear'], ['todos', 'Todos'], ['ok', 'No físico'], ['nao', 'Não encontrados']].map(([v, t]) => `<button data-v="${v}" class="${f.show === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+          ${invAberto() && pode('mapExtra') ? `<button class="btn sm" id="mExtra">${ic('mais')} Item fora da base</button>` : ''}
           ${invAberto() && pode('mapTodos') ? `<button class="btn sm" id="mAll" title="Marca como No físico todos os itens ainda não mapeados deste endereço">${ic('ok')} Todos no físico</button>` : ''}</div>
       </div></div><div class="items" id="mItems"></div>`;
     $('#mBack').onclick = () => { S.mloc = null; this.mountList(); };
     $('#mq').oninput = e => { f.q = e.target.value; this.drawItems(); };
     $$('#msh button').forEach(b => b.onclick = () => { f.show = b.dataset.v; $$('#msh button').forEach(x => x.classList.toggle('on', x === b)); this.drawItems(); });
+    const mx = $('#mExtra'); if (mx) mx.onclick = () => dlgItemExtraMap(compute().locs[S.mloc]);
     const ma = $('#mAll'); if (ma) ma.onclick = async () => { const L2 = compute().locs[S.mloc]; const pend = L2.itens.filter(i => !i.mp);
       if (!pend.length) return toast('Nenhum item pendente', 'info');
       if (!(await confirmar(`Marcar <b>${pend.length}</b> item(ns) de <b>${esc(L2.local)}</b> como <b>No físico</b>?`, { ok: 'Marcar todos' }))) return;
@@ -1514,7 +1522,7 @@ VIEWS.mapeamento = {
     const dis0 = invAberto() ? '' : 'disabled'; const vq = pode('mapQtd');
     box.innerHTML = its.map(i => { const dis = dis0 || (i.mpU && i.mpU.uid !== S.me.uid && !pode('mapAlterar') ? 'disabled title="Mapeado por outra pessoa"' : ''); return `<div class="it s-${i.mp === 'ok' ? 'ok' : i.mp === 'nao' ? 'div' : 'pend'}" data-k="${esc(i.k)}">
         <div style="min-width:0">
-          <div class="cd"><span class="mono">${esc(i.cod)}</span>${mstB(i.mp || 'pend')}</div>
+          <div class="cd"><span class="mono">${esc(i.cod)}</span>${mstB(i.mp || 'pend')}${i.extra ? '<span class="st st-cnt">Fora da base</span>' : ''}</div>
           <div class="ds">${esc(i.desc)}</div>
           <div class="meta"><span class="chip" style="font-size:13px;border-color:var(--g)"><b>CONTROLE</b> ${esc(i.ctrl || '—')}</span><span class="chip"><b>REF</b> ${esc(i.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(i.un || '—')}</span></div>
         </div>
@@ -1539,6 +1547,104 @@ async function marcarMapa(keys, valor) {
   if (navigator.vibrate) navigator.vibrate(12);
   const L2 = compute().locs[L.lk];
   if (!antes && L2.mDone) { toast(`${L2.local} mapeado 100%${L2.mNao ? ` · ${L2.mNao} não encontrado(s)` : ''}`, 'ok', 4500); const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:450'; document.body.appendChild(cv); confete(cv, 140); setTimeout(() => cv.remove(), 4500); }
+}
+
+/* ---------- Divergências do mapeamento ---------- */
+const TRAT_OPC = ['Localizado em outro endereço', 'Transferido de endereço', 'Ajustado no Sankhya', 'Aguardando ajuste no Sankhya', 'Consumido/baixado sem registro', 'Item recebido sem cadastro', 'Remapeado e confirmado', 'Outro'];
+const divMapTipo = i => i.mp === 'nao' ? 'falta' : (i.extra && i.mp === 'ok') ? 'sobra' : null;
+const DMT = { falta: ['Não encontrado', 'st-div'], sobra: ['Fora da base', 'st-cnt'] };
+function divMapItens(D) { return D.items.filter(i => divMapTipo(i)); }
+function specDivMap(its, filtroTx) {
+  const vq = pode('mapQtd');
+  const cols = [{ h: 'Endereço', w: 21, xw: 14 }, { h: 'Código', w: 13, xw: 10 }, { h: 'Descrição', xw: 46 }, { h: 'Referência', w: 18, xw: 14 }, { h: 'UN', w: 8, xw: 5 }, { h: 'Controle', w: 20, xw: 14 }, ...(vq ? [{ h: 'Qtd. sistema', w: 17, xw: 11, num: 1 }, { h: 'Qtd. física', w: 16, xw: 10, num: 1 }] : []), { h: 'Tipo', w: 22, xw: 14, st: 1 }, { h: 'Marcado por', w: 24, xw: 16 }, { h: 'Tratativa', w: 40, xw: 30 }, { h: 'Tratado por', w: 24, xw: 16 }];
+  const rows = its.map(i => { const t = i.mpU && i.mpU.trat; return [i.local, codV(i.cod), i.desc, i.ref || '', i.un || '', i.ctrl || '', ...(vq ? [i.extra ? 0 : i.est, i.extra ? (i.qtdFis ?? null) : (i.mp === 'nao' ? 0 : null)] : []), DMT[divMapTipo(i)][0], i.mpU ? `${i.mpU.nome} ${fDT(i.mpU.em)}` : '', t ? t.txt + (t.obs ? ' — ' + t.obs : '') : 'Pendente', t ? `${t.nome} ${fDT(t.em)}` : '']; });
+  const fal = its.filter(i => divMapTipo(i) === 'falta').length, sob = its.length - fal, tr = its.filter(i => i.mpU && i.mpU.trat).length;
+  return { titulo: 'Divergências do Mapeamento', sub: `Posição em ${fDT(Date.now())}${filtroTx ? ' · Filtro: ' + filtroTx : ''}`, land: true, sig: true,
+    kpis: [['Divergências', its.length], ['Não encontrados', fal], ['Fora da base', sob], ['Tratadas', tr], ['Sem tratativa', its.length - tr], ['Endereços afetados', new Set(its.map(i => i.lk)).size]],
+    secoes: [{ t: 'Divergências', cols, rows }] };
+}
+VIEWS.divmap = {
+  mount(el) {
+    const f = S.f.dmap;
+    el.innerHTML = `<div class="card" style="margin-bottom:14px;border-top:4px solid #6b3fa0"><div class="row">
+        <div class="srch grow">${ic('busca')}<input class="inp" id="dq" placeholder="Código, descrição, referência, controle ou endereço…" value="${esc(f.q)}"></div>
+        <select class="inp" id="dTipo" style="width:auto"><option value="">Todos os tipos</option><option value="falta" ${f.tipo === 'falta' ? 'selected' : ''}>Não encontrado</option><option value="sobra" ${f.tipo === 'sobra' ? 'selected' : ''}>Fora da base</option></select>
+        <select class="inp" id="dTr" style="width:auto"><option value="">Todas</option><option value="pend" ${f.tr === 'pend' ? 'selected' : ''}>Sem tratativa</option><option value="ok" ${f.tr === 'ok' ? 'selected' : ''}>Tratadas</option></select>
+        <select class="inp" id="dGrp" style="width:auto"></select>
+        ${pode('mapExportar') ? `<button class="btn" id="dP">${ic('download')} PDF</button><button class="btn" id="dX">${ic('download')} Excel</button>` : ''}
+      </div></div><div class="kpis" id="dK"></div><div class="card" style="padding:0" id="dB"></div>`;
+    $('#dq').oninput = e => { f.q = e.target.value; this.update(); };
+    $('#dTipo').onchange = e => { f.tipo = e.target.value; this.update(); };
+    $('#dTr').onchange = e => { f.tr = e.target.value; this.update(); };
+    $('#dGrp').onchange = e => { f.grp = e.target.value; this.update(); };
+    const desc = () => [f.tipo && DMT[f.tipo][0], f.tr && (f.tr === 'ok' ? 'Tratadas' : 'Sem tratativa'), f.grp && 'Grupo ' + f.grp, f.q && 'Busca "' + f.q + '"'].filter(Boolean).join(', ');
+    const p = $('#dP'); if (p) p.onclick = () => exportar(specDivMap(this.lista(), desc()), 'pdf', null, p);
+    const x = $('#dX'); if (x) x.onclick = () => exportar(specDivMap(this.lista(), desc()), 'xls', null, x);
+    this.update();
+  },
+  lista() {
+    const D = compute(), f = S.f.dmap; let its = divMapItens(D);
+    if (f.q) { const q = fold(f.q); its = its.filter(i => [i.cod, i.desc, i.ref, i.ctrl, i.local].some(v => fold(v).includes(q))); }
+    if (f.tipo) its = its.filter(i => divMapTipo(i) === f.tipo);
+    if (f.tr === 'ok') its = its.filter(i => i.mpU && i.mpU.trat); if (f.tr === 'pend') its = its.filter(i => !(i.mpU && i.mpU.trat));
+    if (f.grp) its = its.filter(i => grupoDe(i.local) === f.grp);
+    return its.sort(ordLoc);
+  },
+  update() {
+    const b = $('#dB'); if (!b) return; if (!invAtual()) return semInventario(b);
+    const D = compute(), f = S.f.dmap, all = divMapItens(D), vq = pode('mapQtd');
+    $('#dGrp').innerHTML = `<option value="">Todos os grupos</option>` + [...new Set(D.locList.map(l => l.grp))].sort(natCmp).map(g => `<option ${g === f.grp ? 'selected' : ''}>${esc(g)}</option>`).join('');
+    const fal = all.filter(i => divMapTipo(i) === 'falta'), sob = all.filter(i => divMapTipo(i) === 'sobra'), tr = all.filter(i => i.mpU && i.mpU.trat);
+    $('#dK').innerHTML = `
+      <div class="kpi"><div class="k-l">${ic('alerta')} Divergências</div><div class="k-v mono" style="color:var(--div)">${fN(all.length)}</div><div class="k-s">em ${new Set(all.map(i => i.lk)).size} endereço(s)</div></div>
+      <div class="kpi"><div class="k-l">${ic('x')} Não encontrados</div><div class="k-v mono">${fN(fal.length)}</div><div class="k-s">no sistema, mas não no endereço</div></div>
+      <div class="kpi"><div class="k-l">${ic('mais')} Fora da base</div><div class="k-v mono">${fN(sob.length)}</div><div class="k-s">no endereço, mas não no sistema</div></div>
+      <div class="kpi"><div class="k-l">${ic('ok')} Tratadas</div><div class="k-v mono" style="color:var(--ok)">${fN(tr.length)}</div><div class="k-s">${fN(all.length - tr.length)} sem tratativa</div></div>`;
+    const its = this.lista();
+    b.innerHTML = its.length ? `<div class="tbl-wrap" style="border:0"><table class="tbl" style="min-width:1380px"><thead><tr><th>Endereço</th><th>Código</th><th style="min-width:280px">Descrição</th><th>Ref.</th><th>UN</th><th>Controle</th>${vq ? '<th class="num">Qtd. sistema</th><th class="num">Qtd. física</th>' : ''}<th>Tipo</th><th>Marcado por</th><th style="min-width:220px">Tratativa</th><th></th></tr></thead><tbody>
+      ${its.map(i => { const t = i.mpU && i.mpU.trat, tp = divMapTipo(i); return `<tr data-k="${esc(i.k)}"><td><b>${esc(i.local)}</b></td><td class="mono"><b>${esc(i.cod)}</b></td><td>${esc(i.desc)}</td><td>${esc(i.ref || '')}</td><td>${esc(i.un || '')}</td><td><b>${esc(i.ctrl || '—')}</b></td>
+        ${vq ? `<td class="num mono">${fN(i.extra ? 0 : i.est)}</td><td class="num mono">${i.extra ? fN(i.qtdFis) : '0'}</td>` : ''}
+        <td><span class="st ${DMT[tp][1]}">${DMT[tp][0]}</span></td><td>${i.mpU ? esc(i.mpU.nome) + '<br><small class="muted">' + fDT(i.mpU.em) + '</small>' : '—'}</td>
+        <td>${t ? `<b style="color:var(--ok)">${esc(t.txt)}</b>${t.obs ? `<br><small>${esc(t.obs)}</small>` : ''}<br><small class="muted">${esc(t.nome)} · ${fDT(t.em)}</small>` : '<span class="st st-rec">Pendente</span>'}</td>
+        <td style="white-space:nowrap">${pode('mapTratar') ? `<button class="btn sm" data-t title="Registrar tratativa">${ic('edit')} Tratar</button>` : ''}${pode('mapAlterar') && invAberto() && !i.extra ? `<button class="btn sm ghost" data-r title="Voltar para 'a mapear' (conferir de novo)">${ic('recont')}</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>` : `<div class="empty">${ic('ok')}<div>${all.length ? 'Nenhuma divergência neste filtro.' : 'Nenhuma divergência no mapeamento até agora.'}</div></div>`;
+    $$('[data-t]', b).forEach(x => x.onclick = () => dlgTratativa(x.closest('tr').dataset.k));
+    $$('[data-r]', b).forEach(x => x.onclick = async () => { const k = x.closest('tr').dataset.k; const i = compute().byKey[k];
+      if (await confirmar(`Voltar <b>${esc(i.cod)}</b> em ${esc(i.local)} para <b>a mapear</b>? Alguém vai conferir de novo.`, { ok: 'Remapear' })) { try { await B.remove(`mapeamento/${S.invId}/${k}`); toast('Item voltou para a mapear'); } catch (e) { toast(errMsg(e), 'err'); } } });
+  }
+};
+function dlgTratativa(k) {
+  const i = compute().byKey[k]; const t = (i.mpU && i.mpU.trat) || {};
+  const m = modal({ title: `Tratativa · ${esc(i.cod)}`, body: `<div class="muted" style="margin-bottom:12px">${esc(i.desc)}<br>${esc(i.local)} · controle <b>${esc(i.ctrl || '—')}</b> · ${DMT[divMapTipo(i)][0]}</div>
+    <div class="fld"><label class="lbl">O que foi feito</label><select class="inp" id="tTx">${TRAT_OPC.map(o => `<option ${t.txt === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+    <div class="fld"><label class="lbl">Observação</label><textarea class="inp" id="tOb" rows="3" placeholder="Ex.: estava em R5 BE N2 A03; NF/ajuste nº…">${esc(t.obs || '')}</textarea></div>`,
+    foot: `${t.txt ? `<button class="btn ghost" data-l style="margin-right:auto;color:var(--r)">Remover tratativa</button>` : ''}<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('ok')} Salvar</button>` });
+  $('[data-c]', m.el).onclick = m.close;
+  const base = `mapeamento/${S.invId}/${k}/trat`;
+  const l = $('[data-l]', m.el); if (l) l.onclick = async () => { try { await B.remove(base); m.close(); toast('Tratativa removida'); } catch (e) { toast(errMsg(e), 'err'); } };
+  $('[data-s]', m.el).onclick = async () => { try { await B.set(base, { txt: $('#tTx', m.el).value, obs: $('#tOb', m.el).value.trim(), uid: S.me.uid, nome: S.nome, em: B.TS() }); m.close(); toast('Tratativa registrada'); } catch (e) { toast(errMsg(e), 'err'); } };
+}
+function dlgItemExtraMap(L) {
+  const m = modal({ title: 'Item no endereço que não está na base', body: `
+    <p class="muted" style="margin-top:0">Registre um item que está fisicamente em <b>${esc(L.local)}</b> mas não consta no sistema. Ele entra como <b>divergência "Fora da base"</b>.</p>
+    <div class="grid g2" style="gap:10px"><div class="fld"><label class="lbl">Código</label><input class="inp" id="xCod" inputmode="numeric"></div><div class="fld"><label class="lbl">Controle</label><input class="inp" id="xCtrl"></div></div>
+    <div class="fld"><label class="lbl">Descrição</label><input class="inp" id="xDesc"></div>
+    <div class="grid g3" style="gap:10px"><div class="fld"><label class="lbl">Referência</label><input class="inp" id="xRef"></div><div class="fld"><label class="lbl">Unidade</label><input class="inp" id="xUn" value="UN"></div><div class="fld"><label class="lbl">Qtd. aproximada</label><input class="inp" id="xQ" inputmode="decimal" placeholder="opcional"></div></div>`,
+    foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('ok')} Registrar</button>` });
+  const D = compute();
+  $('#xCod', m.el).onchange = e => { const v = e.target.value.trim(); const o = D.items.find(i => String(i.cod) === v); if (o) { $('#xDesc', m.el).value = o.desc; $('#xRef', m.el).value = o.ref || ''; $('#xUn', m.el).value = o.un || ''; toast('Produto cadastrado em ' + o.local, 'info'); } };
+  $('[data-c]', m.el).onclick = m.close;
+  $('[data-s]', m.el).onclick = async () => {
+    const cod = $('#xCod', m.el).value.trim(), desc = $('#xDesc', m.el).value.trim(); if (!cod || !desc) return toast('Preencha código e descrição', 'err');
+    const ctrl = $('#xCtrl', m.el).value.trim(); const k = 'X__' + sk(cod) + '__' + sk(ctrl || '-') + '__' + L.lk;
+    if (S.itens[k]) return toast('Este item já está registrado neste endereço', 'err');
+    const q = num($('#xQ', m.el).value);
+    try {
+      await B.set(`itens/${S.invId}/${k}`, { cod, desc, ref: $('#xRef', m.el).value.trim(), un: $('#xUn', m.el).value.trim().toUpperCase(), ctrl, est: 0, ...(q != null ? { qtdFis: q } : {}), codLocal: L.codLocal || '', local: L.local, pai: L.pai || '', lk: L.lk, extra: true, criadoPor: S.nome, criadoEm: B.TS() });
+      await B.set(`mapeamento/${S.invId}/${k}`, { s: 'ok', uid: S.me.uid, nome: S.nome, em: B.TS() });
+      m.close(); toast('Item registrado como "Fora da base"');
+    } catch (e) { toast(errMsg(e), 'err'); }
+  };
 }
 
 /* ---------- Recontagem ---------- */
@@ -2122,6 +2228,70 @@ const REL = [
   ['conferencia', 'Conferência completa', 'A base inteira do inventário com o resultado da contagem de cada item.', 'caixa', 0]
 ];
 const relOpts = () => ({ grp: ($('#rGrp') || {}).value || '', eq: ($('#rEq') || {}).value || '', est: $('#rEst') ? $('#rEst').checked : true, det: $('#rDet') ? $('#rDet').checked : true });
+/* ---------- Relatórios do mapeamento ---------- */
+const REL_MAP = [
+  ['mcompleto', 'Mapeamento completo', 'Todos os itens com código, descrição, referência, UN, controle, quantidade e resultado (no físico, não encontrado ou a mapear).', 'mapa'],
+  ['mdiv', 'Divergências do mapeamento', 'Não encontrados e itens fora da base, com quantidades, quem marcou e a tratativa de cada um.', 'alerta'],
+  ['mnao', 'Itens não encontrados', 'Itens marcados como "não está" no endereço — para investigar, transferir ou ajustar no Sankhya.', 'x'],
+  ['mpend', 'Itens a mapear', 'O que ainda falta conferir, por endereço e equipe.', 'rel'],
+  ['mend', 'Resumo por endereço', 'Andamento de cada endereço: itens no físico, não encontrados, a mapear e % mapeado.', 'pin'],
+  ['mprod', 'Produtividade do mapeamento', 'Por pessoa e por equipe: itens marcados, endereços, horário e ritmo.', 'trofeu'],
+  ['mficha', 'Ficha de mapeamento em branco', 'Lista por endereço com quantidade e controle e campos para marcar à mão (Físico / Não está).', 'print']
+];
+function specMapRel(tipo, o) {
+  const { D, items, locs, fx } = filtrar(o);
+  const sub = `Posição em ${fDT(Date.now())}${fx ? ' · Filtro: ' + fx : ''}`;
+  const ok = items.filter(i => i.mp === 'ok').length, nao = items.filter(i => i.mp === 'nao').length, pend = items.length - ok - nao;
+  const mDone = l => l.itens.every(i => i.mp);
+  const kp = [['Itens', items.length], ['No físico', ok], ['Não encontrados', nao], ['A mapear', pend], ['Mapeado', items.length ? (ok + nao) / items.length : 0, 'pct'], ['Endereços 100%', `${locs.filter(mDone).length}/${locs.length}`]];
+  const vq = pode('mapQtd');
+  const C = { local: { h: 'Endereço', w: 22, xw: 14 }, cod: { h: 'Código', w: 13, xw: 10 }, desc: { h: 'Descrição', xw: 50 }, ref: { h: 'Referência', w: 20, xw: 14 }, un: { h: 'UN', w: 9, xw: 5 }, ctrl: { h: 'Controle', w: 22, xw: 14 },
+    qtd: { h: 'Quantidade', w: 18, xw: 11, num: 1 }, res: { h: 'Resultado', w: 25, xw: 16, st: 1 }, quem: { h: 'Mapeado por', w: 28, xw: 18 }, em: { h: 'Data/hora', w: 26, xw: 16 }, eq: { h: 'Equipe', w: 26, xw: 16 } };
+  const V = { local: i => i.local, cod: i => codV(i.cod), desc: i => i.desc, ref: i => i.ref || '', un: i => i.un || '', ctrl: i => i.ctrl || '', qtd: i => i.est, res: i => MST[i.mp || 'pend'][0], quem: i => i.mpU ? i.mpU.nome : '', em: i => i.mpU ? fDT(i.mpU.em) : '', eq: i => nomeEqs(i.eqs) };
+  const tab = (its, cs) => { cs = vq ? cs : cs.filter(c => c !== 'qtd'); return { cols: cs.map(c => C[c]), rows: its.map(i => cs.map(c => V[c](i))) }; };
+  const ord = items.slice().sort(ordLoc);
+  if (tipo === 'mcompleto') return { titulo: 'Relatório de Mapeamento', sub, land: true, sig: true, kpis: kp, secoes: [{ t: 'Mapeamento', ...tab(ord, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'res', 'quem', 'em']) }] };
+  if (tipo === 'mdiv') return specDivMap(divMapItens(D).filter(i => items.includes(i)).sort(ordLoc), fx);
+  if (tipo === 'mnao') { const its = ord.filter(i => i.mp === 'nao'); return { titulo: 'Itens Não Encontrados no Mapeamento', sub, land: true, sig: true, kpis: [['Não encontrados', its.length], ['Endereços afetados', new Set(its.map(i => i.lk)).size], ...(vq ? [['Quantidade no sistema', its.reduce((s, i) => s + i.est, 0), 'num']] : []), ['Itens mapeados', ok + nao]], secoes: [{ t: 'Não encontrados', ...tab(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'quem', 'em']) }] }; }
+  if (tipo === 'mpend') { const its = ord.filter(i => !i.mp); return { titulo: 'Itens a Mapear', sub, land: true, kpis: [['A mapear', its.length], ['Endereços pendentes', locs.filter(l => !mDone(l)).length], ['Mapeado', kp[4][1], 'pct']], secoes: [{ t: 'Itens a mapear', ...tab(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'eq']) }] }; }
+  if (tipo === 'mend') {
+    const rows = locs.map(l => { const its = l.itens.filter(i => items.includes(i)); const a = its.filter(i => i.mp === 'ok').length, b = its.filter(i => i.mp === 'nao').length; const ult = its.reduce((x, i) => i.mpU && (!x || i.mpU.em > x.em) ? i.mpU : x, null);
+      return [l.local, l.grp, nomeEqs(l.eqs), its.length, a, b, its.length - a - b, its.length ? (a + b) / its.length : 0, a + b === its.length ? 'Mapeado' : a + b ? 'Em andamento' : 'Não iniciado', ult ? ult.nome : '', ult ? fDT(ult.em) : '']; });
+    return { titulo: 'Mapeamento — Resumo por Endereço', sub, land: true, kpis: kp, secoes: [{ t: 'Endereços', cols: [{ h: 'Endereço', w: 24, xw: 14 }, { h: 'Grupo', w: 20, xw: 12 }, { h: 'Equipe', xw: 18 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'No físico', w: 17, xw: 9, num: 1 }, { h: 'Não encontr.', w: 19, xw: 10, num: 1 }, { h: 'A mapear', w: 16, xw: 9, num: 1 }, { h: '% mapeado', w: 18, xw: 10, pct: 1 }, { h: 'Situação', w: 22, xw: 13 }, { h: 'Último por', w: 26, xw: 16 }, { h: 'Em', w: 26, xw: 16 }],
+      rows, tot: ['Total', '', '', items.length, ok, nao, pend, items.length ? (ok + nao) / items.length : 0, '', '', ''] }] };
+  }
+  if (tipo === 'mprod') {
+    const P = {}; for (const i of items) if (i.mpU) { const p = P[i.mpU.uid] = P[i.mpU.uid] || { nome: i.mpU.nome, uid: i.mpU.uid, n: 0, ok: 0, nao: 0, locs: new Set(), a: Infinity, b: 0 }; p.n++; p[i.mp]++; p.locs.add(i.lk); p.a = Math.min(p.a, i.mpU.em); p.b = Math.max(p.b, i.mpU.em); }
+    const ps = Object.values(P).sort((x, y) => y.n - x.n);
+    const eqs = eqOrd().filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const its = ls.flatMap(l => l.itens); const a = its.filter(i => i.mp === 'ok').length, b = its.filter(i => i.mp === 'nao').length;
+      return [e.nome, nomeUser(e.supervisor), Object.keys(e.membros || {}).length, `${ls.filter(mDone).length}/${ls.length}`, its.length, a, b, its.length ? (a + b) / its.length : 0]; });
+    return { titulo: 'Produtividade do Mapeamento', sub, kpis: kp, secoes: [
+      { t: 'Por pessoa', cols: [{ h: 'Pessoa', xw: 22 }, { h: 'Itens marcados', w: 22, xw: 12, num: 1 }, { h: 'No físico', w: 17, xw: 9, num: 1 }, { h: 'Não encontr.', w: 19, xw: 10, num: 1 }, { h: 'Endereços', w: 17, xw: 9, num: 1 }, { h: 'Primeira', w: 26, xw: 16 }, { h: 'Última', w: 26, xw: 16 }, { h: 'Itens/hora', w: 17, xw: 10, num: 1 }],
+        rows: ps.map(p => { const h = (p.b - p.a) / 3600e3; return [p.nome, p.n, p.ok, p.nao, p.locs.size, fDT(p.a), fDT(p.b), h > 0.05 ? +(p.n / h).toFixed(1) : null]; }) },
+      ...(eqs.length ? [{ t: 'Por equipe', cols: [{ h: 'Equipe', xw: 20 }, { h: 'Supervisor', w: 30, xw: 18 }, { h: 'Membros', w: 15, xw: 8, num: 1 }, { h: 'End. 100%', w: 18, xw: 10 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'No físico', w: 17, xw: 9, num: 1 }, { h: 'Não encontr.', w: 19, xw: 10, num: 1 }, { h: '% mapeado', w: 18, xw: 10, pct: 1 }], rows: eqs }] : [])] };
+  }
+  if (tipo === 'mficha') {
+    const cs = ['cod', 'desc', 'ref', 'un', 'ctrl', 'qtd'];
+    const secoes = locs.map(l => { const its = l.itens.filter(i => items.includes(i)); const t = tab(its, cs); t.cols.push({ h: 'Físico', w: 15, xw: 8 }, { h: 'Não está', w: 17, xw: 9 }, { h: 'Obs.', w: 30, xw: 16 }); t.rows.forEach(r => r.push('', '', '')); return { t: `${l.local}  ·  ${its.length} itens`, ...t, ficha: true }; });
+    const flat = tab(ord, ['local', ...cs]); flat.cols.push({ h: 'Físico', xw: 8 }, { h: 'Não está', xw: 9 }, { h: 'Obs.', xw: 16 }); flat.rows.forEach(r => r.push('', '', ''));
+    return { titulo: 'Ficha de Mapeamento por Endereço', sub, quebra: true, secoes, xlsFlat: { t: 'Ficha', ...flat } };
+  }
+  throw new Error('Relatório desconhecido');
+}
+VIEWS.relmap = {
+  mount(el) {
+    el.innerHTML = `<div class="card" style="margin-bottom:14px;border-top:4px solid #6b3fa0"><div class="row"><b class="grow">${ic('mapa')} Relatórios do mapeamento <span class="muted" style="font-weight:500">· ${esc((invAtual() || {}).nome || '')}</span></b>
+      <select class="inp" id="rGrp" style="width:auto"></select><select class="inp" id="rEq" style="width:auto"></select></div></div>
+      <div class="grid g3">${REL_MAP.map(([id, t, d, i]) => `<div class="card" style="display:flex;flex-direction:column"><h3>${ic(i)} ${t}</h3><p class="muted" style="margin:0 0 14px;flex:1">${d}</p>
+        <div class="row"><button class="btn sm pri" data-pdf="${id}">${ic('download')} PDF</button><button class="btn sm" data-xls="${id}">${ic('download')} Excel</button></div></div>`).join('')}</div>`;
+    const o = () => ({ grp: $('#rGrp').value, eq: $('#rEq').value });
+    $$('[data-pdf]', el).forEach(b => b.onclick = () => invAtual() ? exportar(specMapRel(b.dataset.pdf, o()), 'pdf', null, b) : toast('Sem mapeamento', 'err'));
+    $$('[data-xls]', el).forEach(b => b.onclick = () => invAtual() ? exportar(specMapRel(b.dataset.xls, o()), 'xls', null, b) : toast('Sem mapeamento', 'err'));
+    VIEWS.relatorios.update();
+  },
+  update() { VIEWS.relatorios.update(); }
+};
+
 VIEWS.relatorios = {
   mount(el) {
     el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row"><b class="grow">Filtros aplicados aos relatórios e exportações</b>
@@ -2267,7 +2437,7 @@ async function gerarPDF(sp) {
   const doc = new jsPDF({ orientation: sp.land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4', compress: true });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 10;
   const VERDE = [12, 106, 39], VERDE2 = [22, 154, 58];
-  const stCor = { 'OK': [23, 138, 58], 'Divergente': [204, 51, 40], 'Recontagem': [183, 121, 0], 'Pendente': [110, 120, 114], 'Falta': [204, 51, 40], 'Sobra': [37, 99, 168] };
+  const stCor = { 'Fora da base': [37, 99, 168], 'No físico': [23, 138, 58], 'Não encontrado': [204, 51, 40], 'A mapear': [110, 120, 114], 'OK': [23, 138, 58], 'Divergente': [204, 51, 40], 'Recontagem': [183, 121, 0], 'Pendente': [110, 120, 114], 'Falta': [204, 51, 40], 'Sobra': [37, 99, 168] };
   const TOPO = 29;
   let y = TOPO + 2;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(20, 32, 26); doc.text(sp.titulo, M, y + 4);
@@ -2310,11 +2480,11 @@ async function gerarPDF(sp) {
         if (c.dif) { const v = s.rows[d.row.index][d.column.index]; if (v < 0) d.cell.styles.textColor = [204, 51, 40]; else if (v > 0) d.cell.styles.textColor = [37, 99, 168]; d.cell.styles.fontStyle = 'bold'; }
         if (c.st || c.h === 'Tipo') { const cor = stCor[d.cell.raw]; if (cor) { d.cell.styles.textColor = cor; d.cell.styles.fontStyle = 'bold'; } }
         if (d.column.index === 0 || c.h === 'Código') d.cell.styles.fontStyle = 'bold';
-        if (s.ficha && (c.h === 'Contado' || c.h === 'Obs.')) { d.cell.styles.lineWidth = { bottom: .3 }; d.cell.styles.lineColor = [120, 120, 120]; }
+        if (s.ficha && (c.h === 'Contado' || c.h === 'Obs.' || c.h === 'Físico' || c.h === 'Não está')) { d.cell.styles.lineWidth = { bottom: .3 }; d.cell.styles.lineColor = [120, 120, 120]; }
       }
     });
     y = doc.lastAutoTable.finalY + 6;
-    if (s.ficha) { if (y > H - 24) { doc.addPage(); y = TOPO + 2; } doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(40); doc.text('Contado por: ______________________________     Conferido por: ______________________________     Data: ____/____/______', M, y + 6); y += 12; }
+    if (s.ficha) { if (y > H - 24) { doc.addPage(); y = TOPO + 2; } doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(40); doc.text((/mapeamento/i.test(sp.titulo) ? 'Mapeado por' : 'Contado por') + ': ______________________________     Conferido por: ______________________________     Data: ____/____/______', M, y + 6); y += 12; }
   });
   if (sp.sig) { if (y > H - 38) { doc.addPage(); y = TOPO + 2; } const sw = (W - 2 * M - 20) / 3; const yy = y + 22; doc.setDrawColor(60); doc.setLineWidth(.3); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(40);
     ['Responsável pelo inventário', 'Supervisor do almoxarifado', 'Gerência / Controladoria'].forEach((t, ix) => { const x = M + ix * (sw + 10); doc.line(x, yy, x + sw, yy); doc.text(t, x + sw / 2, yy + 4, { align: 'center' }); }); }
