@@ -115,13 +115,14 @@ nav.sb-nav{flex:1;padding:8px 10px;overflow-y:auto;overflow-x:hidden}
 
 /* ---------- Cards ---------- */
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--rad);box-shadow:var(--shadow);padding:18px}
-.card h3{margin:0 0 12px;font-family:var(--cond);font-weight:700;font-size:18px;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+.card h3{flex-wrap:wrap;margin:0 0 12px;font-family:var(--cond);font-weight:700;font-size:18px;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
 .card h3 .ic{color:var(--g)}
 .card h3 .btn .ic{color:inherit}
 .card h3 small{font-family:var(--font);font-weight:500;color:var(--muted);font-size:13px;margin-left:auto}
 .grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g-pnl{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.g-base{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--rad);padding:15px 16px;box-shadow:var(--shadow);position:relative;overflow:hidden}
 .kpi .k-l{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;align-items:center;gap:6px}
@@ -186,6 +187,13 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .tile.prog .bar>i{background:var(--y)}
 .tile .dot{position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--div)}
 .tile.flash{animation:tileflash 1.6s ease 2}
+.lc.aqui{animation:tileflash 1.3s ease 2;border-color:var(--g)!important}
+.prox-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:420;width:min(460px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--g);border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:14px 16px;animation:pbin .35s cubic-bezier(.2,1.3,.4,1)}
+.prox-bar.sai{animation:tout .3s forwards}
+.prox-bar .pb-t b{display:block;font-family:var(--cond);font-size:19px}
+.prox-bar .pb-t small{color:var(--muted);font-size:12.5px}
+.prox-bar .pb-n{margin-top:6px;font-size:13.5px}
+@keyframes pbin{from{transform:translate(-50%,30px);opacity:0}}
 @keyframes tileflash{0%,100%{box-shadow:none}40%{box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 45%,transparent);transform:scale(1.06)}}
 .feed{max-height:420px;overflow:auto;margin:0 -6px}
 .fd{display:flex;gap:10px;align-items:flex-start;padding:9px 6px;border-bottom:1px dashed var(--line)}
@@ -404,7 +412,7 @@ table.rt{width:100%;border-collapse:collapse;font-size:9.8px;page-break-inside:a
 /* ---------- Responsive ---------- */
 @media (max-width:1100px){.g3{grid-template-columns:1fr 1fr}}
 @media (max-width:900px){
-  .g2,.g3{grid-template-columns:1fr}
+  .g2,.g3,.g-pnl,.g-base{grid-template-columns:1fr}
   #sb{position:fixed;left:0;top:0;bottom:0;transform:translateX(-100%);transition:transform .25s;width:270px!important;box-shadow:0 0 40px rgba(0,0,0,.3)}
   .drawer #sb{transform:none}
   .collapsed .nv span{display:inline}.collapsed .nv{justify-content:flex-start;padding:11px 12px}
@@ -427,6 +435,9 @@ table.rt{width:100%;border-collapse:collapse;font-size:9.8px;page-break-inside:a
   .it .qbox{justify-content:flex-end}
   .conn span{display:none}
   .hide-m{display:none!important}
+  body{overflow-x:hidden}
+  .card h3 .btn{margin-left:0!important}
+  .modes{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
@@ -1077,7 +1088,7 @@ VIEWS.painel = {
       <div class="kpi"><div class="k-l">${ic('pin')} Locações finalizadas</div><div class="k-v mono">${fN(K.locDone)}<span class="muted" style="font-size:20px">/${fN(K.locTot)}</span></div><div class="k-s">${fP(K.locTot ? K.locDone / K.locTot : 0)} das locações 100%</div></div>
       <div class="kpi"><div class="k-l">${ic('equipes')} Contadores ativos</div><div class="k-v mono">${ativos}</div><div class="k-s">com contagem nos últimos 15 min</div></div>
     </div>
-    <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+    <div class="grid g-pnl">
       <div class="grid">
         <div class="card"><h3>${ic('caixa')} Situação dos itens <small>${fN(K.tot)} itens</small></h3>
           <div class="stack">${segs.filter(s => s[1]).map(s => `<i style="width:${s[1] / Math.max(1, K.tot) * 100}%;background:${s[2]}" title="${ST[s[0]][0]}: ${s[1]}"></i>`).join('')}</div>
@@ -1123,7 +1134,7 @@ VIEWS.contagem = {
   mount(el) { this.el = el; S.loc ? this.mountLoc() : this.mountList(); },
   update() { if (S.loc) this.patchLoc(); else this.drawList(); },
   mountList() {
-    const f = S.f.cnt;
+    const f = S.f.cnt; this._rolar = true;
     this.el.innerHTML = `<div id="cntList"><div id="invStrip"></div><div class="row" style="margin-bottom:6px">
       <div class="srch grow">${ic('busca')}<input class="inp" id="lq" placeholder="Buscar locação ou código de produto…" value="${esc(f.lq)}"></div>
       <div class="seg" id="lsh">${[['todas', 'Todas'], ['pend', 'A contar'], ['done', 'Finalizadas']].map(([v, t]) => `<button data-v="${v}" class="${f.lshow === v ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -1155,9 +1166,11 @@ VIEWS.contagem = {
       ${Object.entries(grp).map(([g, ls]) => `<div class="grp-t">${esc(g)}</div><div class="loc-grid">${ls.map(l => `
         <div class="lc ${l.done ? 'done' : ''}" data-lk="${esc(l.lk)}">${ring(l.pct, 48)}<div style="min-width:0"><div class="nm">${esc(l.local)}</div><small>${l.cnt}/${l.tot} itens${l.rec ? ` · <b style="color:var(--rec)">${l.rec} recontar</b>` : ''}${l.done ? ' · ✓ finalizada' : ''}</small></div></div>`).join('')}</div>`).join('') || `<div class="empty">Nenhuma locação encontrada.</div>`}`;
     $$('.lc', body).forEach(c => c.onclick = () => this.abrir(c.dataset.lk));
+    if (this._rolar) { this._rolar = false; rolarPara(LS.get(ultKey('c'), null)); }
   },
   abrir(lk) {
-    S.loc = lk; const f = S.f.cnt; f.q = '';
+    $$('.prox-bar').forEach(x => x._cancelar ? x._cancelar() : x.remove());
+    S.loc = lk; lembrar('c', lk); const f = S.f.cnt; f.q = '';
     const L = compute().locs[lk];
     f.show = L && !L.done ? 'pend' : 'todos';
     this.mountLoc(); window.scrollTo(0, 0);
@@ -1281,10 +1294,16 @@ async function salvarContagem(k, q, rowEl) {
   else if (novoSt === 'rec') toast(ve ? `Divergência em ${it.cod} — enviado para recontagem` : 'Item enviado para recontagem', 'info', 3500);
   // a locação ficou 100% com esta contagem?
   const restantes = L.itens.filter(i => i.k !== k && !(i.st === 'ok' || i.st === 'div')).length;
+  const pendAntes = L.itens.filter(i => i.st === 'pend').length, pendDepois = L.itens.filter(i => i.k !== k && i.st === 'pend').length;
   if (!estavaFeita && restantes === 0 && novoSt !== 'rec') {
     myCelebrated.add(L.lk);
     B.set(`locStatus/${S.invId}/${L.lk}`, { em: B.TS(), uid: S.me.uid, nome: S.nome }).catch(() => {});
     setTimeout(() => celebrar(L.lk), 250);
+  } else if (pendAntes > 0 && pendDepois === 0 && S.view === 'contagem' && S.loc === L.lk) {
+    // 1ª passada do endereço concluída, mas ficaram itens para recontar
+    setTimeout(() => { const L2 = compute().locs[L.lk];
+      avisoProximo({ titulo: `${L.local} contado`, sub: `${L2.rec} item(ns) foram para a aba Recontagem.`, prox: proximoEndereco(L.lk, l => l.itens.some(i => i.st === 'pend')),
+        abrir: lk => VIEWS.contagem.abrir(lk), voltar: () => { S.loc = null; VIEWS.contagem.mountList(); } }); }, 300);
   } else {
     // foco no próximo item pendente
     setTimeout(() => {
@@ -1296,11 +1315,47 @@ async function salvarContagem(k, q, rowEl) {
   }
 }
 
+/* ---------- Navegação entre endereços (voltar onde parou / ir para o próximo) ---------- */
+const SEG_AUTO = 5; // segundos até abrir o próximo endereço
+function ultKey(t) { return `oe_inv_ult_${t}_${S.invId}`; }
+function lembrar(t, lk) { if (lk) LS.set(ultKey(t), lk); }
+function rolarPara(lk, sel = '.lc') {
+  if (!lk) return;
+  setTimeout(() => { const el = $$(sel).find(x => x.dataset.lk === lk); if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('aqui'); setTimeout(() => el.classList.remove('aqui'), 2600); }, 80);
+}
+// próximo endereço na ordem alfabética depois do atual (dá a volta no fim da lista)
+function proximoEndereco(lkAtual, pendente) {
+  const D = compute(); const lista = minhasLocacoes(D); const atual = D.locs[lkAtual];
+  const abertos = lista.filter(l => l.lk !== lkAtual && pendente(l));
+  return (atual && abertos.find(l => natCmp(l.local, atual.local) > 0)) || abertos[0] || null;
+}
+function avisoProximo({ titulo, sub, prox, abrir, voltar }) {
+  $$('.prox-bar').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'prox-bar';
+  el.innerHTML = `<div class="pb-t"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</div>
+    ${prox ? `<div class="pb-n">Próximo endereço: <b>${esc(prox.local)}</b> <span class="pb-s">em ${SEG_AUTO}s</span></div><div class="bar" style="height:5px;margin:6px 0 10px"><i class="pb-i" style="width:100%;transition:width ${SEG_AUTO}s linear"></i></div>`
+           : `<div class="pb-n">Todos os seus endereços foram concluídos.</div>`}
+    <div class="row" style="justify-content:flex-end">${prox ? `<button class="btn sm" data-fica>Ficar aqui</button><button class="btn sm pri" data-vai>${ic('prox')} Ir agora</button>` : `<button class="btn sm pri" data-fica>Voltar à lista</button>`}</div>`;
+  document.body.appendChild(el);
+  let tm = null, tk = null, s = SEG_AUTO;
+  const fim = () => { clearTimeout(tm); clearInterval(tk); el.classList.add('sai'); setTimeout(() => el.remove(), 300); };
+  if (prox) {
+    requestAnimationFrame(() => requestAnimationFrame(() => { const i = $('.pb-i', el); if (i) i.style.width = '0%'; }));
+    tk = setInterval(() => { s--; const sp = $('.pb-s', el); if (sp) sp.textContent = `em ${Math.max(0, s)}s`; }, 1000);
+    tm = setTimeout(() => { fim(); abrir(prox.lk); }, SEG_AUTO * 1000);
+    $('[data-vai]', el).onclick = () => { fim(); abrir(prox.lk); };
+    $('[data-fica]', el).onclick = fim;
+  } else $('[data-fica]', el).onclick = () => { fim(); voltar && voltar(); };
+  el._cancelar = fim;
+  return el;
+}
+
 /* ---------- Celebração ---------- */
 function celebrar(lk) {
   const D = compute(); const L = D.locs[lk]; if (!L) return;
   const verEst = pode('verEstoque');
-  const mine = minhasLocacoes(D); const prox = mine.find(l => !l.done && natCmp(l.local, L.local) > 0) || mine.find(l => !l.done);
+  const prox = proximoEndereco(lk, l => l.itens.some(i => i.st === 'pend'));
   const todas = !prox;
   const dur = L.first < Infinity ? Math.max(1, Math.round((Date.now() - L.first) / 60000)) : null;
   const r = 52, c = 2 * Math.PI * r;
@@ -1315,7 +1370,7 @@ function celebrar(lk) {
               : `<div><b class="mono">100%</b><small>concluído</small></div><div><b class="mono">${dur ?? '—'}</b><small>minutos</small></div>`}
     </div>
     <div class="cel-note ${verEst && L.div ? 'warn' : ''}">${verEst && L.div ? `${L.div} item(ns) com diferença — o supervisor pode pedir recontagem.` : (dur ? `Concluída em ${dur} min. Excelente trabalho, ${esc((S.nome || '').split(' ')[0])}!` : 'Excelente trabalho!')}</div>
-    <div class="cel-act">${prox ? `<button class="btn pri" data-n>${ic('prox')} Próxima: ${esc(prox.local)}</button>` : ''}<button class="btn" data-f>${prox ? 'Voltar às locações' : 'Concluir'}</button></div>
+    ${prox ? `<div class="muted" style="font-size:12.5px;margin-bottom:6px">Abrindo o próximo endereço em <b class="cel-s">${SEG_AUTO + 2}</b>s…</div>` : ''}<div class="cel-act">${prox ? `<button class="btn pri" data-n>${ic('prox')} Próxima: ${esc(prox.local)}</button>` : ''}<button class="btn" data-f>${prox ? 'Voltar às locações' : 'Concluir'}</button></div>
   </div>`;
   document.body.appendChild(el);
   if (navigator.vibrate) navigator.vibrate([40, 60, 40, 60, 120]);
@@ -1324,10 +1379,13 @@ function celebrar(lk) {
   const ease = t => 1 - Math.pow(1 - t, 3);
   (function step(t) { const p = Math.min(1, (t - t0) / T); const e = ease(p); fg.style.strokeDashoffset = c * (1 - e); pct.textContent = Math.round(e * 100) + '%';
     if (p < 1) requestAnimationFrame(step); else { fg.style.stroke = L.div && verEst ? 'var(--rec)' : 'var(--ok)'; pct.style.opacity = 0; ck.classList.add('go'); ck.style.stroke = fg.style.stroke; ck.style.strokeDashoffset = 0; confete($('canvas', el), todas ? 340 : 190); $$('.cel-stats div', el).forEach((d, i) => setTimeout(() => d.classList.add('in'), 120 * i)); } })(t0);
-  const close = () => { el.style.transition = 'opacity .25s'; el.style.opacity = 0; setTimeout(() => el.remove(), 260); };
+  let tAuto = null, tTick = null;
+  const close = () => { clearTimeout(tAuto); clearInterval(tTick); el.style.transition = 'opacity .25s'; el.style.opacity = 0; setTimeout(() => el.remove(), 260); };
+  const irProx = () => { close(); if (S.view !== 'contagem') go('contagem'); VIEWS.contagem.abrir(prox.lk); };
   $('[data-f]', el).onclick = () => { close(); S.loc = null; if (S.view === 'contagem') VIEWS.contagem.mountList(); };
-  const bn = $('[data-n]', el); if (bn) bn.onclick = () => { close(); VIEWS.contagem.abrir(prox.lk); };
+  const bn = $('[data-n]', el); if (bn) bn.onclick = irProx;
   el.addEventListener('mousedown', e => { if (e.target === el) close(); });
+  if (prox && S.view === 'contagem') { let n = SEG_AUTO + 2; tTick = setInterval(() => { n--; const x = $('.cel-s', el); if (x) x.textContent = Math.max(0, n); }, 1000); tAuto = setTimeout(irProx, (SEG_AUTO + 2) * 1000); }
 }
 function confete(cv, n) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1462,7 +1520,7 @@ VIEWS.mapeamento = {
   mount(el) { this.el = el; S.mloc ? this.mountLoc() : this.mountList(); },
   update() { if (S.mloc) this.drawItems(); else this.drawList(); },
   mountList() {
-    const f = S.f.map;
+    const f = S.f.map; this._rolar = true;
     this.el.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row">
         <div class="grow" style="min-width:220px"><div class="cond" style="font-size:22px;font-weight:700">${ic('mapa')} Mapeamento</div><div class="muted" style="font-size:13px">Confira se cada item está no endereço e marque <b>No físico</b>. Não é contagem: a quantidade mostrada é a do sistema.</div></div>
         <div class="srch" style="flex:1;min-width:200px">${ic('busca')}<input class="inp" id="mlq" placeholder="Buscar endereço ou código…" value="${esc(f.lq)}"></div>
@@ -1490,7 +1548,8 @@ VIEWS.mapeamento = {
     const grp = {}; locs.forEach(l => (grp[l.grp] = grp[l.grp] || []).push(l));
     body.innerHTML = Object.entries(grp).map(([g, ls]) => `<div class="grp-t">${esc(g)}</div><div class="loc-grid">${ls.map(l => `
       <div class="lc ${l.mDone ? 'done' : ''}" data-lk="${esc(l.lk)}">${ring(l.mPct, 48)}<div style="min-width:0"><div class="nm">${esc(l.local)}</div><small>${l.mOk + l.mNao}/${l.mTot} itens${l.mNao ? ` · <b style="color:var(--div)">${l.mNao} não encontrado(s)</b>` : ''}${l.mDone ? ' · ✓ mapeado' : ''}</small></div></div>`).join('')}</div>`).join('') || `<div class="card empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`;
-    $$('.lc', body).forEach(c => c.onclick = () => { S.mloc = c.dataset.lk; S.f.map.q = ''; S.f.map.show = 'pend'; this.mountLoc(); window.scrollTo(0, 0); });
+    if (this._rolar) { this._rolar = false; rolarPara(LS.get(ultKey('m'), null)); }
+    $$('.lc', body).forEach(c => c.onclick = () => { S.mloc = c.dataset.lk; lembrar('m', c.dataset.lk); S.f.map.q = ''; S.f.map.show = 'pend'; this.mountLoc(); window.scrollTo(0, 0); });
   },
   mountLoc() {
     const D = compute(); const L = D.locs[S.mloc]; if (!L) { S.mloc = null; return this.mountList(); }
@@ -1549,7 +1608,11 @@ async function marcarMapa(keys, valor) {
   try { await B.update(up); } catch (e) { return toast(errMsg(e), 'err'); }
   if (navigator.vibrate) navigator.vibrate(12);
   const L2 = compute().locs[L.lk];
-  if (!antes && L2.mDone) { toast(`${L2.local} mapeado 100%${L2.mNao ? ` · ${L2.mNao} não encontrado(s)` : ''}`, 'ok', 4500); const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:450'; document.body.appendChild(cv); confete(cv, 140); setTimeout(() => cv.remove(), 4500); }
+  if (!antes && L2.mDone && S.view === 'mapeamento' && S.mloc === L.lk) {
+    avisoProximo({ titulo: `${L2.local} mapeado 100%`, sub: L2.mNao ? `${L2.mNao} item(ns) não encontrado(s) — aparecem em Divergências.` : 'Todos os itens conferidos.', prox: proximoEndereco(L.lk, l => !l.mDone),
+      abrir: lk => { S.mloc = lk; lembrar('m', lk); S.f.map.q = ''; S.f.map.show = 'pend'; VIEWS.mapeamento.mountLoc(); window.scrollTo(0, 0); }, voltar: () => { S.mloc = null; VIEWS.mapeamento.mountList(); } });
+  }
+  if (!antes && L2.mDone) { if (navigator.vibrate) navigator.vibrate([40, 60, 40]); const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:450'; document.body.appendChild(cv); confete(cv, 140); setTimeout(() => cv.remove(), 4500); }
 }
 
 /* ---------- Painel do mapeamento ---------- */
@@ -1587,7 +1650,7 @@ VIEWS.painelmap = {
       <div class="kpi"><div class="k-l">${ic('alerta')} Divergências tratadas</div><div class="k-v mono">${fN(trat)}<span class="muted" style="font-size:20px">/${fN(divs.length)}</span></div><div class="k-s">${fN(divs.length - trat)} aguardando tratativa</div></div>
       <div class="kpi"><div class="k-l">${ic('pin')} Endereços 100%</div><div class="k-v mono">${fN(done)}<span class="muted" style="font-size:20px">/${fN(locs.length)}</span></div><div class="k-s">${fN(locs.filter(l => !l.mDone && (l.mOk + l.mNao)).length)} em andamento · ${fN(locs.filter(l => !(l.mOk + l.mNao)).length)} não iniciados</div></div>
     </div>
-    <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+    <div class="grid g-pnl">
       <div class="grid">
         <div class="card"><h3>${ic('caixa')} Situação dos itens da base <small>${fN(base)} itens${extra ? ` · + ${fN(extra)} fora da base` : ''}</small></h3>
           <div class="stack">${segs.filter(s => s[1]).map(s => `<i style="width:${s[1] / Math.max(1, tot) * 100}%;background:${s[2]}" title="${s[0]}: ${s[1]}"></i>`).join('')}</div>
@@ -2072,7 +2135,7 @@ VIEWS.permissoes = {
 VIEWS.base = {
   mount(el) {
     this.parsed = null;
-    el.innerHTML = `<div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:start">
+    el.innerHTML = `<div class="grid g-base" style="align-items:start">
       <div class="grid">
         <div class="card"><h3>${ic('caixa')} Inventários <span class="muted" style="font-family:var(--font);font-size:12.5px;font-weight:500">contagem</span>${pode('inventarios') ? `<button class="btn sm pri" id="bNovoInv" style="margin-left:auto">${ic('mais')} Novo inventário</button>` : ''}</h3><div id="invList" data-t="inventario"></div></div>
         <div class="card" style="border-top:4px solid #6b3fa0"><h3>${ic('mapa')} Mapeamentos <span class="muted" style="font-family:var(--font);font-size:12.5px;font-weight:500">conferir se o item está no endereço</span>${pode('inventarios') ? `<button class="btn sm" id="bNovoMap" style="margin-left:auto;background:#6b3fa0;border-color:#6b3fa0;color:#fff">${ic('mais')} Novo mapeamento</button>` : ''}</h3><div id="invList2" data-t="mapeamento"></div></div>
