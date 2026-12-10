@@ -667,6 +667,7 @@ const PERM_CFG = [
   ['enderecos', 'Ver tela de Endereços', { supervisor: true, contador: false }, 'inv'],
   ['itens', 'Ver tela de Itens (consulta da base)', { supervisor: true, contador: false }, 'inv'],
   ['todasLocacoes', 'Contar em qualquer endereço (fora da equipe)', { supervisor: true, contador: false }, 'inv'],
+  ['mapPainel', 'Ver painel do mapeamento em tempo real', { supervisor: true, contador: false }, 'map'],
   ['mapear', 'Mapear itens (marcar OK / não está)', { supervisor: true, contador: true }, 'map'],
   ['mapQtd', 'Ver quantidade do sistema no mapeamento', { supervisor: true, contador: true }, 'map'],
   ['mapTodos', 'Usar "Todos no físico" (marcar o endereço inteiro de uma vez)', { supervisor: true, contador: false }, 'map'],
@@ -691,7 +692,7 @@ const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
   inv: {}, eqAll: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
-  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, dmap: { q: '', tipo: '', tr: '', grp: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
+  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, dmap: { q: '', tipo: '', tr: '', grp: '' }, pmap: { eq: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
 };
 document.documentElement.dataset.theme = S.theme;
@@ -718,14 +719,14 @@ function compute() {
     const o = { k, ...it, est: it.est || 0, q, st, auto, mp: mp ? mp.s : null, mpU: mp || null, qAnt: last ? last.q : null, dif: q == null ? null : +(q - (it.est || 0)).toFixed(6), n, last, rec, rounds, eqs: lk2eq[it.lk] || [] };
     items.push(o); byKey[k] = o;
     let L = locs[it.lk];
-    if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, recC: 0, mOk: 0, mNao: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
+    if (!L) L = locs[it.lk] = { lk: it.lk, local: it.local, codLocal: it.codLocal, pai: it.pai, grp: grupoDe(it.local), curto: curtoDe(it.local), itens: [], tot: 0, cnt: 0, ok: 0, div: 0, rec: 0, recC: 0, mOk: 0, mNao: 0, mTot: 0, mExtra: 0, first: Infinity, last: 0, eqs: lk2eq[it.lk] || [] };
     L.itens.push(o); L.tot++;
     if (st === 'ok' || st === 'div') L.cnt++;
-    if (o.mp === 'ok') L.mOk++; else if (o.mp === 'nao') L.mNao++;
+    if (!o.extra) { L.mTot++; if (o.mp === 'ok') L.mOk++; else if (o.mp === 'nao') L.mNao++; } else L.mExtra++; // mapeamento: itens fora da base contam à parte
     if (st === 'ok') L.ok++; if (st === 'div') L.div++; if (st === 'rec') { L.rec++; if (n >= 1) L.recC++; }
     for (const r of Object.values(rounds)) if (r && r.em) { L.first = Math.min(L.first, r.em); L.last = Math.max(L.last, r.em); }
   }
-  for (const L of Object.values(locs)) { L.mPct = L.tot ? (L.mOk + L.mNao) / L.tot : 0; L.mDone = L.tot > 0 && L.mOk + L.mNao === L.tot; L.aval = L.ok + L.div + L.recC; L.acc = L.aval ? L.ok / L.aval : null; L.pct = L.tot ? L.cnt / L.tot : 0; L.done = L.tot > 0 && L.cnt === L.tot; L.itens.sort((a, b) => natCmp(a.desc, b.desc)); }
+  for (const L of Object.values(locs)) { L.mPct = L.mTot ? (L.mOk + L.mNao) / L.mTot : 0; L.mDone = L.mTot > 0 && L.mOk + L.mNao === L.mTot; L.aval = L.ok + L.div + L.recC; L.acc = L.aval ? L.ok / L.aval : null; L.pct = L.tot ? L.cnt / L.tot : 0; L.done = L.tot > 0 && L.cnt === L.tot; L.itens.sort((a, b) => natCmp(a.desc, b.desc)); }
   const locList = Object.values(locs).sort((a, b) => natCmp(a.local, b.local));
   C = { v: VER, items, byKey, locs, locList, inv, lk2eq };
   return C;
@@ -928,6 +929,7 @@ const NAV = [
   { id: 'painel', t: 'Painel', ic: 'painel', ok: () => pode('painel') && !modoMap() },
   { id: 'contagem', t: 'Contagem', ic: 'contagem', ok: () => pode('contar') && !modoMap() },
   { id: 'recontagem', t: 'Recontagem', ic: 'recont', ok: () => pode('contar') && !modoMap() },
+  { id: 'painelmap', t: 'Painel', ic: 'painel', ok: () => pode('mapPainel') && modoMap() },
   { id: 'mapeamento', t: 'Mapeamento', ic: 'mapa', ok: () => pode('mapear') && modoMap() },
   { id: 'divmap', t: 'Divergências', ic: 'alerta', ok: () => pode('mapDiverg') && modoMap() },
   { id: 'conferencia', t: 'Divergências', ic: 'alerta', ok: () => pode('conferencia') && !modoMap() },
@@ -997,6 +999,7 @@ function renderInvSel() {
 function go(v) {
   if (!VIEWS[v]) v = 'contagem';
   if (v === 'relatorios' && modoMap()) v = 'relmap'; else if (v === 'relmap' && !modoMap()) v = 'relatorios';
+  if (v === 'painel' && modoMap()) v = 'painelmap'; else if (v === 'painelmap' && !modoMap()) v = 'painel';
   const nav = NAV.find(n => n.id === v); if (nav && !nav.ok()) v = (NAV.find(n => n.ok()) || {}).id || 'contagem';
   S.view = v; $('#app') && $('#app').classList.remove('drawer');
   $('#ttl').textContent = (NAV.find(n => n.id === v) || {}).t || '';
@@ -1476,7 +1479,7 @@ VIEWS.mapeamento = {
   drawList() {
     const body = $('#mBody'); if (!body) return; if (!invAtual()) return semInventario(body);
     const f = S.f.map; const all = this.locs(); let locs = all;
-    const its = all.flatMap(l => l.itens); const ok = its.filter(i => i.mp === 'ok').length, nao = its.filter(i => i.mp === 'nao').length;
+    const its = all.flatMap(l => l.itens).filter(i => !i.extra); const ok = its.filter(i => i.mp === 'ok').length, nao = its.filter(i => i.mp === 'nao').length;
     $('#mK').innerHTML = `
       <div class="kpi hero"><div class="k-l">${ic('pin')} Mapeado</div><div class="k-v mono">${fP(its.length ? (ok + nao) / its.length : 0)}</div><div class="k-s">${fN(ok + nao)} de ${fN(its.length)} itens</div><div class="bar"><i style="width:${its.length ? (ok + nao) / its.length * 100 : 0}%"></i></div></div>
       <div class="kpi"><div class="k-l">${ic('ok')} No físico</div><div class="k-v mono" style="color:var(--ok)">${fN(ok)}</div></div>
@@ -1486,7 +1489,7 @@ VIEWS.mapeamento = {
     if (f.lshow === 'pend') locs = locs.filter(l => !l.mDone); if (f.lshow === 'done') locs = locs.filter(l => l.mDone);
     const grp = {}; locs.forEach(l => (grp[l.grp] = grp[l.grp] || []).push(l));
     body.innerHTML = Object.entries(grp).map(([g, ls]) => `<div class="grp-t">${esc(g)}</div><div class="loc-grid">${ls.map(l => `
-      <div class="lc ${l.mDone ? 'done' : ''}" data-lk="${esc(l.lk)}">${ring(l.mPct, 48)}<div style="min-width:0"><div class="nm">${esc(l.local)}</div><small>${l.mOk + l.mNao}/${l.tot} itens${l.mNao ? ` · <b style="color:var(--div)">${l.mNao} não encontrado(s)</b>` : ''}${l.mDone ? ' · ✓ mapeado' : ''}</small></div></div>`).join('')}</div>`).join('') || `<div class="card empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`;
+      <div class="lc ${l.mDone ? 'done' : ''}" data-lk="${esc(l.lk)}">${ring(l.mPct, 48)}<div style="min-width:0"><div class="nm">${esc(l.local)}</div><small>${l.mOk + l.mNao}/${l.mTot} itens${l.mNao ? ` · <b style="color:var(--div)">${l.mNao} não encontrado(s)</b>` : ''}${l.mDone ? ' · ✓ mapeado' : ''}</small></div></div>`).join('')}</div>`).join('') || `<div class="card empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`;
     $$('.lc', body).forEach(c => c.onclick = () => { S.mloc = c.dataset.lk; S.f.map.q = ''; S.f.map.show = 'pend'; this.mountLoc(); window.scrollTo(0, 0); });
   },
   mountLoc() {
@@ -1515,7 +1518,7 @@ VIEWS.mapeamento = {
   drawItems() {
     const D = compute(); const L = D.locs[S.mloc]; const box = $('#mItems'); if (!L || !box) return;
     const f = S.f.map;
-    $('#mPct').textContent = fP(L.mPct, 0); $('#mCnt').textContent = `${L.mOk + L.mNao}/${L.tot} itens`; $('#mBar').style.width = L.mPct * 100 + '%'; $('#mBar').style.background = L.mDone ? 'var(--ok)' : '';
+    $('#mPct').textContent = fP(L.mPct, 0); $('#mCnt').textContent = `${L.mOk + L.mNao}/${L.mTot} itens${L.mExtra ? ' · ' + L.mExtra + ' fora da base' : ''}`; $('#mBar').style.width = L.mPct * 100 + '%'; $('#mBar').style.background = L.mDone ? 'var(--ok)' : '';
     let its = L.itens;
     if (f.q) { const q = fold(f.q); its = its.filter(i => fold(i.cod).includes(q) || fold(i.desc).includes(q) || fold(i.ref).includes(q) || fold(i.ctrl).includes(q)); }
     if (f.show === 'pend') its = its.filter(i => !i.mp); else if (f.show !== 'todos') its = its.filter(i => i.mp === f.show);
@@ -1548,6 +1551,63 @@ async function marcarMapa(keys, valor) {
   const L2 = compute().locs[L.lk];
   if (!antes && L2.mDone) { toast(`${L2.local} mapeado 100%${L2.mNao ? ` · ${L2.mNao} não encontrado(s)` : ''}`, 'ok', 4500); const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:450'; document.body.appendChild(cv); confete(cv, 140); setTimeout(() => cv.remove(), 4500); }
 }
+
+/* ---------- Painel do mapeamento ---------- */
+VIEWS.painelmap = {
+  mount(el) { el.innerHTML = `<div id="pmap"></div>`; this.top = null; this.update(); },
+  update() {
+    const el = $('#pmap'); if (!el) return; if (!invAtual()) return semInventario(el);
+    const D = compute(); const f = S.f.pmap;
+    let items = D.items, locs = D.locList;
+    if (f.eq) { const set = new Set(Object.keys((S.eq[f.eq] || {}).locais || {})); items = items.filter(i => set.has(i.lk)); locs = locs.filter(l => set.has(l.lk)); }
+    const bi = items.filter(i => !i.extra); // só itens da base entram no % mapeado
+    const base = bi.length, ok = bi.filter(i => i.mp === 'ok').length, nao = bi.filter(i => i.mp === 'nao').length, extra = items.length - base;
+    const feitos = ok + nao, pend = base - feitos, tot = base;
+    const divs = items.filter(i => divMapTipo(i)), trat = divs.filter(i => i.mpU && i.mpU.trat).length;
+    const ev = items.filter(i => i.mpU).map(i => ({ ...i.mpU, i })).sort((a, b) => b.em - a.em);
+    const ativos = new Set(ev.filter(e => Date.now() - e.em < 15 * 60e3).map(e => e.uid)).size;
+    const done = locs.filter(l => l.mDone).length;
+    const grp = {}; for (const l of locs) { const g = grp[l.grp] = grp[l.grp] || { g: l.grp, locs: [], tot: 0, f: 0 }; g.locs.push(l); g.tot += l.mTot; g.f += l.mOk + l.mNao; }
+    const grps = Object.values(grp).sort((a, b) => natCmp(a.g, b.g));
+    const rk = {}; for (const e of ev) { const r = rk[e.uid] = rk[e.uid] || { uid: e.uid, nome: e.nome, n: 0 }; r.n++; }
+    const rank = Object.values(rk).sort((a, b) => b.n - a.n).slice(0, 8), rmax = Math.max(1, ...rank.map(r => r.n));
+    const hrs = []; const h0 = new Date(); h0.setMinutes(0, 0, 0); for (let i = 11; i >= 0; i--) hrs.push({ t: h0.getTime() - i * 3600e3, n: 0 });
+    for (const e of ev) { const b = hrs.find(h => e.em >= h.t && e.em < h.t + 3600e3); if (b) b.n++; } const hmax = Math.max(1, ...hrs.map(h => h.n));
+    const segs = [['No físico', ok, 'var(--ok)'], ['Não encontrado', nao, 'var(--div)'], ['A mapear', pend, 'var(--pend)']];
+    const topo = ev[0] ? ev[0].em + ev[0].i.k : null; const novo = this.top && topo !== this.top; this.top = topo;
+    const pct = tot ? feitos / tot : 0;
+    el.innerHTML = `
+    <div class="row" style="margin-bottom:14px"><div class="muted grow">${ic('mapa')} ${esc(invAtual().nome)} · ${fN(base)} itens da base em ${fN(locs.length)} endereços ${invAtual().status === 'encerrado' ? '· <b style="color:var(--r)">ENCERRADO</b>' : ''}</div>
+      <select class="inp" id="pmEq" style="width:auto"><option value="">Todas as equipes</option>${eqOrd().map(([id, e]) => `<option value="${id}" ${f.eq === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('')}</select></div>
+    <div class="kpis">
+      <div class="kpi hero" style="background:linear-gradient(135deg,#4b2a78,#6b3fa0)"><div class="k-l">${ic('mapa')} Mapeado</div><div class="k-v mono">${fP(pct)}</div><div class="k-s">${fN(feitos)} de ${fN(base)} itens da base conferidos</div><div class="bar"><i style="width:${pct * 100}%"></i></div></div>
+      <div class="kpi"><div class="k-l">${ic('ok')} No físico</div><div class="k-v mono" style="color:var(--ok)">${fN(ok)}</div><div class="k-s">${fP(base ? ok / base : 0)} dos itens da base</div></div>
+      <div class="kpi"><div class="k-l">${ic('x')} Não encontrados</div><div class="k-v mono" style="color:var(--div)">${fN(nao)}</div><div class="k-s">no sistema, mas não no endereço</div></div>
+      <div class="kpi"><div class="k-l">${ic('mais')} Fora da base</div><div class="k-v mono" style="color:var(--info)">${fN(extra)}</div><div class="k-s">no endereço, mas não no sistema</div></div>
+      <div class="kpi"><div class="k-l">${ic('alerta')} Divergências tratadas</div><div class="k-v mono">${fN(trat)}<span class="muted" style="font-size:20px">/${fN(divs.length)}</span></div><div class="k-s">${fN(divs.length - trat)} aguardando tratativa</div></div>
+      <div class="kpi"><div class="k-l">${ic('pin')} Endereços 100%</div><div class="k-v mono">${fN(done)}<span class="muted" style="font-size:20px">/${fN(locs.length)}</span></div><div class="k-s">${fN(locs.filter(l => !l.mDone && (l.mOk + l.mNao)).length)} em andamento · ${fN(locs.filter(l => !(l.mOk + l.mNao)).length)} não iniciados</div></div>
+    </div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)">
+      <div class="grid">
+        <div class="card"><h3>${ic('caixa')} Situação dos itens da base <small>${fN(base)} itens${extra ? ` · + ${fN(extra)} fora da base` : ''}</small></h3>
+          <div class="stack">${segs.filter(s => s[1]).map(s => `<i style="width:${s[1] / Math.max(1, tot) * 100}%;background:${s[2]}" title="${s[0]}: ${s[1]}"></i>`).join('')}</div>
+          <div class="legend">${segs.map(s => `<span><i style="background:${s[2]}"></i>${s[0]} <b>${fN(s[1])}</b> (${fP(s[1] / Math.max(1, tot))})</span>`).join('')}</div></div>
+        <div class="card"><h3>${ic('pin')} Mapa dos endereços <small>clique para abrir</small></h3>
+          ${grps.map(g => `<div class="map-grp"><div class="mg-h"><span>${esc(g.g)}</span><span>${fP(g.tot ? g.f / g.tot : 0, 0)} · ${g.locs.filter(l => l.mDone).length}/${g.locs.length}</span></div><div class="tiles">${g.locs.map(l => `<div class="tile ${l.mDone ? 'done' : (l.mOk + l.mNao) ? 'prog' : ''}" data-lk="${esc(l.lk)}" title="${esc(l.local)} — ${l.mOk + l.mNao}/${l.mTot}${l.mNao ? ' · ' + l.mNao + ' não encontrado(s)' : ''}${l.mExtra ? ' · ' + l.mExtra + ' fora da base' : ''}">${l.mNao ? '<span class="dot"></span>' : ''}<b>${esc(l.curto)}</b><small>${l.mOk + l.mNao}/${l.mTot}</small><div class="bar"><i style="width:${l.mPct * 100}%"></i></div></div>`).join('')}</div></div>`).join('') || '<div class="empty">Sem itens</div>'}
+          <div class="legend"><span><i style="background:var(--line)"></i>Não iniciado</span><span><i style="background:var(--y)"></i>Em andamento</span><span><i style="background:var(--ok)"></i>100% mapeado</span><span><i style="background:var(--div);border-radius:50%"></i>Tem item não encontrado</span></div></div>
+        <div class="card"><h3>${ic('ativ')} Progresso por grupo</h3><div class="hbars">${grps.map(g => `<div class="hb"><span class="lab">${esc(g.g)}</span><div class="bar"><i style="width:${g.tot ? g.f / g.tot * 100 : 0}%;background:#6b3fa0"></i></div><span class="mono" style="text-align:right;font-weight:700">${fP(g.tot ? g.f / g.tot : 0, 0)}</span></div>`).join('')}</div></div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card"><h3>${ic('ativ')} Ao vivo <small>${ativos} pessoa(s) mapeando agora · ${ev.length} marcações</small></h3>
+          <div class="feed">${ev.slice(0, 30).map((e, ix) => `<div class="fd ${ix === 0 && novo ? 'new' : ''}"><div class="av" style="background:${avColor(e.uid)}">${initials(e.nome)}</div><div class="t"><b>${esc(e.nome || '')}</b> marcou ${e.i.extra ? '<span class="st st-cnt">Fora da base</span>' : mstB(e.s)}<div class="d">${esc(e.i.cod)} · ${esc(e.i.desc)}${e.i.ctrl ? ' · ' + esc(e.i.ctrl) : ''}</div><div class="d">${esc(e.i.local)}</div></div><div class="tm">${ago(e.em)}</div></div>`).join('') || `<div class="empty">${ic('mapa')}<div>As marcações aparecem aqui em tempo real.</div></div>`}</div></div>
+        <div class="card"><h3>${ic('trofeu')} Quem mais mapeou</h3><div class="rank">${rank.map((r, i) => `<div class="rk"><span class="n">${i + 1}º</span><div><b style="font-size:13px">${esc(r.nome)}</b><div class="bar"><i style="width:${r.n / rmax * 100}%;background:${avColor(r.uid)}"></i></div></div><span class="mono" style="text-align:right;font-weight:700">${r.n}</span></div>`).join('') || '<div class="empty">—</div>'}</div></div>
+        <div class="card"><h3>${ic('rel')} Marcações por hora <small>últimas 12 h</small></h3><div class="cols">${hrs.map(h => `<div class="c" title="${new Date(h.t).getHours()}h: ${h.n}"><i style="height:${h.n / hmax * 100}%;background:#6b3fa0"></i><small>${new Date(h.t).getHours()}h</small></div>`).join('')}</div></div>
+      </div>
+    </div>`;
+    $('#pmEq').onchange = e => { f.eq = e.target.value; this.update(); };
+    $$('.tile', el).forEach(t => t.onclick = () => { if (pode('mapear')) { S.mloc = t.dataset.lk; S.f.map.show = 'todos'; go('mapeamento'); } });
+  }
+};
 
 /* ---------- Divergências do mapeamento ---------- */
 const TRAT_OPC = ['Localizado em outro endereço', 'Transferido de endereço', 'Ajustado no Sankhya', 'Aguardando ajuste no Sankhya', 'Consumido/baixado sem registro', 'Item recebido sem cadastro', 'Remapeado e confirmado', 'Outro'];
@@ -2241,29 +2301,30 @@ const REL_MAP = [
 function specMapRel(tipo, o) {
   const { D, items, locs, fx } = filtrar(o);
   const sub = `Posição em ${fDT(Date.now())}${fx ? ' · Filtro: ' + fx : ''}`;
-  const ok = items.filter(i => i.mp === 'ok').length, nao = items.filter(i => i.mp === 'nao').length, pend = items.length - ok - nao;
-  const mDone = l => l.itens.every(i => i.mp);
-  const kp = [['Itens', items.length], ['No físico', ok], ['Não encontrados', nao], ['A mapear', pend], ['Mapeado', items.length ? (ok + nao) / items.length : 0, 'pct'], ['Endereços 100%', `${locs.filter(mDone).length}/${locs.length}`]];
+  const bi = items.filter(i => !i.extra), nEx = items.length - bi.length;
+  const ok = bi.filter(i => i.mp === 'ok').length, nao = bi.filter(i => i.mp === 'nao').length, pend = bi.length - ok - nao;
+  const mDone = l => l.itens.filter(i => !i.extra).every(i => i.mp);
+  const kp = [['Itens da base', bi.length], ['No físico', ok], ['Não encontrados', nao], ['Fora da base', nEx], ['A mapear', pend], ['Mapeado', bi.length ? (ok + nao) / bi.length : 0, 'pct'], ['Endereços 100%', `${locs.filter(mDone).length}/${locs.length}`]];
   const vq = pode('mapQtd');
   const C = { local: { h: 'Endereço', w: 22, xw: 14 }, cod: { h: 'Código', w: 13, xw: 10 }, desc: { h: 'Descrição', xw: 50 }, ref: { h: 'Referência', w: 20, xw: 14 }, un: { h: 'UN', w: 9, xw: 5 }, ctrl: { h: 'Controle', w: 22, xw: 14 },
     qtd: { h: 'Quantidade', w: 18, xw: 11, num: 1 }, res: { h: 'Resultado', w: 25, xw: 16, st: 1 }, quem: { h: 'Mapeado por', w: 28, xw: 18 }, em: { h: 'Data/hora', w: 26, xw: 16 }, eq: { h: 'Equipe', w: 26, xw: 16 } };
-  const V = { local: i => i.local, cod: i => codV(i.cod), desc: i => i.desc, ref: i => i.ref || '', un: i => i.un || '', ctrl: i => i.ctrl || '', qtd: i => i.est, res: i => MST[i.mp || 'pend'][0], quem: i => i.mpU ? i.mpU.nome : '', em: i => i.mpU ? fDT(i.mpU.em) : '', eq: i => nomeEqs(i.eqs) };
+  const V = { local: i => i.local, cod: i => codV(i.cod), desc: i => i.desc, ref: i => i.ref || '', un: i => i.un || '', ctrl: i => i.ctrl || '', qtd: i => i.est, res: i => i.extra ? 'Fora da base' : MST[i.mp || 'pend'][0], quem: i => i.mpU ? i.mpU.nome : '', em: i => i.mpU ? fDT(i.mpU.em) : '', eq: i => nomeEqs(i.eqs) };
   const tab = (its, cs) => { cs = vq ? cs : cs.filter(c => c !== 'qtd'); return { cols: cs.map(c => C[c]), rows: its.map(i => cs.map(c => V[c](i))) }; };
   const ord = items.slice().sort(ordLoc);
   if (tipo === 'mcompleto') return { titulo: 'Relatório de Mapeamento', sub, land: true, sig: true, kpis: kp, secoes: [{ t: 'Mapeamento', ...tab(ord, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'res', 'quem', 'em']) }] };
   if (tipo === 'mdiv') return specDivMap(divMapItens(D).filter(i => items.includes(i)).sort(ordLoc), fx);
   if (tipo === 'mnao') { const its = ord.filter(i => i.mp === 'nao'); return { titulo: 'Itens Não Encontrados no Mapeamento', sub, land: true, sig: true, kpis: [['Não encontrados', its.length], ['Endereços afetados', new Set(its.map(i => i.lk)).size], ...(vq ? [['Quantidade no sistema', its.reduce((s, i) => s + i.est, 0), 'num']] : []), ['Itens mapeados', ok + nao]], secoes: [{ t: 'Não encontrados', ...tab(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'quem', 'em']) }] }; }
-  if (tipo === 'mpend') { const its = ord.filter(i => !i.mp); return { titulo: 'Itens a Mapear', sub, land: true, kpis: [['A mapear', its.length], ['Endereços pendentes', locs.filter(l => !mDone(l)).length], ['Mapeado', kp[4][1], 'pct']], secoes: [{ t: 'Itens a mapear', ...tab(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'eq']) }] }; }
+  if (tipo === 'mpend') { const its = ord.filter(i => !i.mp && !i.extra); return { titulo: 'Itens a Mapear', sub, land: true, kpis: [['A mapear', its.length], ['Endereços pendentes', locs.filter(l => !mDone(l)).length], ['Mapeado', kp[4][1], 'pct']], secoes: [{ t: 'Itens a mapear', ...tab(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'qtd', 'eq']) }] }; }
   if (tipo === 'mend') {
-    const rows = locs.map(l => { const its = l.itens.filter(i => items.includes(i)); const a = its.filter(i => i.mp === 'ok').length, b = its.filter(i => i.mp === 'nao').length; const ult = its.reduce((x, i) => i.mpU && (!x || i.mpU.em > x.em) ? i.mpU : x, null);
+    const rows = locs.map(l => { const its = l.itens.filter(i => items.includes(i) && !i.extra); const a = its.filter(i => i.mp === 'ok').length, b = its.filter(i => i.mp === 'nao').length; const ult = its.reduce((x, i) => i.mpU && (!x || i.mpU.em > x.em) ? i.mpU : x, null);
       return [l.local, l.grp, nomeEqs(l.eqs), its.length, a, b, its.length - a - b, its.length ? (a + b) / its.length : 0, a + b === its.length ? 'Mapeado' : a + b ? 'Em andamento' : 'Não iniciado', ult ? ult.nome : '', ult ? fDT(ult.em) : '']; });
     return { titulo: 'Mapeamento — Resumo por Endereço', sub, land: true, kpis: kp, secoes: [{ t: 'Endereços', cols: [{ h: 'Endereço', w: 24, xw: 14 }, { h: 'Grupo', w: 20, xw: 12 }, { h: 'Equipe', xw: 18 }, { h: 'Itens', w: 13, xw: 7, num: 1 }, { h: 'No físico', w: 17, xw: 9, num: 1 }, { h: 'Não encontr.', w: 19, xw: 10, num: 1 }, { h: 'A mapear', w: 16, xw: 9, num: 1 }, { h: '% mapeado', w: 18, xw: 10, pct: 1 }, { h: 'Situação', w: 22, xw: 13 }, { h: 'Último por', w: 26, xw: 16 }, { h: 'Em', w: 26, xw: 16 }],
-      rows, tot: ['Total', '', '', items.length, ok, nao, pend, items.length ? (ok + nao) / items.length : 0, '', '', ''] }] };
+      rows, tot: ['Total', '', '', bi.length, ok, nao, pend, bi.length ? (ok + nao) / bi.length : 0, '', '', ''] }] };
   }
   if (tipo === 'mprod') {
     const P = {}; for (const i of items) if (i.mpU) { const p = P[i.mpU.uid] = P[i.mpU.uid] || { nome: i.mpU.nome, uid: i.mpU.uid, n: 0, ok: 0, nao: 0, locs: new Set(), a: Infinity, b: 0 }; p.n++; p[i.mp]++; p.locs.add(i.lk); p.a = Math.min(p.a, i.mpU.em); p.b = Math.max(p.b, i.mpU.em); }
     const ps = Object.values(P).sort((x, y) => y.n - x.n);
-    const eqs = eqOrd().filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const its = ls.flatMap(l => l.itens); const a = its.filter(i => i.mp === 'ok').length, b = its.filter(i => i.mp === 'nao').length;
+    const eqs = eqOrd().filter(([id]) => !o.eq || id === o.eq).map(([id, e]) => { const ls = Object.keys(e.locais || {}).map(lk => D.locs[lk]).filter(Boolean).filter(l => !o.grp || l.grp === o.grp); const its = ls.flatMap(l => l.itens).filter(i => !i.extra); const a = its.filter(i => i.mp === 'ok').length, b = its.filter(i => i.mp === 'nao').length;
       return [e.nome, nomeUser(e.supervisor), Object.keys(e.membros || {}).length, `${ls.filter(mDone).length}/${ls.length}`, its.length, a, b, its.length ? (a + b) / its.length : 0]; });
     return { titulo: 'Produtividade do Mapeamento', sub, kpis: kp, secoes: [
       { t: 'Por pessoa', cols: [{ h: 'Pessoa', xw: 22 }, { h: 'Itens marcados', w: 22, xw: 12, num: 1 }, { h: 'No físico', w: 17, xw: 9, num: 1 }, { h: 'Não encontr.', w: 19, xw: 10, num: 1 }, { h: 'Endereços', w: 17, xw: 9, num: 1 }, { h: 'Primeira', w: 26, xw: 16 }, { h: 'Última', w: 26, xw: 16 }, { h: 'Itens/hora', w: 17, xw: 10, num: 1 }],
@@ -2604,7 +2665,7 @@ $('#repPrint').onclick = () => window.print();
 $('#repPdf').onclick = e => S._rep && exportar(S._rep.tipo, 'pdf', S._rep.o, e.currentTarget);
 $('#repXls').onclick = e => S._rep && exportar(S._rep.tipo === 'ficha' ? 'ficha' : S._rep.tipo, 'xls', S._rep.o, e.currentTarget);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#rep').classList.contains('on')) $('#rep').classList.remove('on'); });
-setInterval(() => { if (S.view === 'painel') dirty(); }, 60000);
+setInterval(() => { if (S.view === 'painel' || S.view === 'painelmap') dirty(); }, 60000);
 </script>
 </body>
 </html>
