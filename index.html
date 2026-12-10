@@ -264,6 +264,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .colors label input:checked+i{border-color:var(--ink)}
 .perm td{text-align:center}
 .perm td:first-child{text-align:left}
+.perm{table-layout:fixed}.perm td:first-child{white-space:normal}.perm th:nth-child(2),.perm th:nth-child(3){width:96px}
 .lock{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
 
 /* ---------- Import ---------- */
@@ -653,19 +654,25 @@ const SO_ADMIN = [
 ];
 // Ações configuráveis por perfil
 const PERM_CFG = [
-  ['painel', 'Ver painel em tempo real', { supervisor: true, contador: false }],
-  ['contar', 'Registrar contagens', { supervisor: true, contador: true }],
-  ['mapear', 'Mapear itens (marcar se está no físico)', { supervisor: true, contador: true }],
-  ['verEstoque', 'Ver quantidade do sistema na contagem', { supervisor: true, contador: true }],
-  ['conferencia', 'Ver divergências / conferência', { supervisor: true, contador: false }],
-  ['recontagem', 'Solicitar recontagem', { supervisor: true, contador: false }],
-  ['equipes', 'Montar e editar equipes', { supervisor: true, contador: false }],
-  ['relatorios', 'Emitir relatórios gerenciais', { supervisor: true, contador: false }],
-  ['exportar', 'Exportar Excel', { supervisor: true, contador: false }],
-  ['itemExtra', 'Incluir item encontrado fora da base', { supervisor: true, contador: true }],
-  ['enderecos', 'Ver tela de Endereços', { supervisor: true, contador: false }],
-  ['itens', 'Ver tela de Itens (consulta da base)', { supervisor: true, contador: false }],
-  ['todasLocacoes', 'Contar em qualquer locação (fora da equipe)', { supervisor: true, contador: false }]
+  // [chave, descrição, padrão, seção]
+  ['equipes', 'Montar e editar equipes', { supervisor: true, contador: false }, 'geral'],
+  ['painel', 'Ver painel em tempo real', { supervisor: true, contador: false }, 'inv'],
+  ['contar', 'Registrar contagens', { supervisor: true, contador: true }, 'inv'],
+  ['verEstoque', 'Ver quantidade do sistema na contagem', { supervisor: true, contador: true }, 'inv'],
+  ['conferencia', 'Ver divergências / conferência', { supervisor: true, contador: false }, 'inv'],
+  ['recontagem', 'Solicitar recontagem', { supervisor: true, contador: false }, 'inv'],
+  ['relatorios', 'Emitir relatórios gerenciais', { supervisor: true, contador: false }, 'inv'],
+  ['exportar', 'Exportar Excel', { supervisor: true, contador: false }, 'inv'],
+  ['itemExtra', 'Incluir item encontrado fora da base', { supervisor: true, contador: true }, 'inv'],
+  ['enderecos', 'Ver tela de Endereços', { supervisor: true, contador: false }, 'inv'],
+  ['itens', 'Ver tela de Itens (consulta da base)', { supervisor: true, contador: false }, 'inv'],
+  ['todasLocacoes', 'Contar em qualquer endereço (fora da equipe)', { supervisor: true, contador: false }, 'inv'],
+  ['mapear', 'Mapear itens (marcar OK / não está)', { supervisor: true, contador: true }, 'map'],
+  ['mapQtd', 'Ver quantidade do sistema no mapeamento', { supervisor: true, contador: true }, 'map'],
+  ['mapTodos', 'Usar "Todos no físico" (marcar o endereço inteiro de uma vez)', { supervisor: true, contador: false }, 'map'],
+  ['mapAlterar', 'Alterar/desmarcar item mapeado por outra pessoa', { supervisor: true, contador: false }, 'map'],
+  ['mapTodasLoc', 'Mapear em qualquer endereço (fora da equipe)', { supervisor: true, contador: false }, 'map'],
+  ['mapExportar', 'Exportar relatório do mapeamento (PDF / Excel)', { supervisor: true, contador: false }, 'map']
 ];
 function pode(acao) {
   const p = S.perfil; if (!p) return false;
@@ -737,7 +744,7 @@ function eventos() {
   return ev.sort((a, b) => b.em - a.em);
 }
 function minhasLocacoes(D) {
-  if (pode('todasLocacoes')) return D.locList;
+  if (modoMap() ? pode('mapTodasLoc') : pode('todasLocacoes')) return D.locList;
   const mine = new Set();
   for (const e of Object.values(S.eq || {})) if (e.membros && e.membros[S.me.uid] || e.supervisor === S.me.uid) Object.keys(e.locais || {}).forEach(l => mine.add(l));
   // sem equipe com endereços neste inventário: pode contar qualquer endereço
@@ -1451,7 +1458,7 @@ VIEWS.mapeamento = {
         <div class="grow" style="min-width:220px"><div class="cond" style="font-size:22px;font-weight:700">${ic('mapa')} Mapeamento</div><div class="muted" style="font-size:13px">Confira se cada item está no endereço e marque <b>No físico</b>. Não é contagem: a quantidade mostrada é a do sistema.</div></div>
         <div class="srch" style="flex:1;min-width:200px">${ic('busca')}<input class="inp" id="mlq" placeholder="Buscar endereço ou código…" value="${esc(f.lq)}"></div>
         <div class="seg" id="mlsh">${[['todas', 'Todos'], ['pend', 'A mapear'], ['done', 'Mapeados']].map(([v, t]) => `<button data-v="${v}" class="${f.lshow === v ? 'on' : ''}">${t}</button>`).join('')}</div>
-        ${pode('relatorios') ? `<button class="btn" id="mP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="mX">${ic('download')} Excel</button>` : ''}
+        ${pode('mapExportar') ? `<button class="btn" id="mP">${ic('download')} PDF</button><button class="btn" id="mX">${ic('download')} Excel</button>` : ''}
       </div></div><div id="mK" class="kpis"></div><div id="mBody"></div>`;
     $('#mlq').oninput = e => { f.lq = e.target.value; this.drawList(); };
     $$('#mlsh button').forEach(b => b.onclick = () => { f.lshow = b.dataset.v; $$('#mlsh button').forEach(x => x.classList.toggle('on', x === b)); this.drawList(); });
@@ -1486,7 +1493,7 @@ VIEWS.mapeamento = {
         <div class="bar" style="margin:10px 0 12px;height:10px"><i id="mBar"></i></div>
         <div class="row"><div class="srch grow">${ic('busca')}<input class="inp" id="mq" placeholder="Código, descrição, referência ou controle…" value="${esc(f.q)}"></div>
           <div class="seg" id="msh">${[['pend', 'A mapear'], ['todos', 'Todos'], ['ok', 'No físico'], ['nao', 'Não encontrados']].map(([v, t]) => `<button data-v="${v}" class="${f.show === v ? 'on' : ''}">${t}</button>`).join('')}</div>
-          ${invAberto() ? `<button class="btn sm" id="mAll" title="Marca como No físico todos os itens ainda não mapeados deste endereço">${ic('ok')} Todos no físico</button>` : ''}</div>
+          ${invAberto() && pode('mapTodos') ? `<button class="btn sm" id="mAll" title="Marca como No físico todos os itens ainda não mapeados deste endereço">${ic('ok')} Todos no físico</button>` : ''}</div>
       </div></div><div class="items" id="mItems"></div>`;
     $('#mBack').onclick = () => { S.mloc = null; this.mountList(); };
     $('#mq').oninput = e => { f.q = e.target.value; this.drawItems(); };
@@ -1504,20 +1511,20 @@ VIEWS.mapeamento = {
     let its = L.itens;
     if (f.q) { const q = fold(f.q); its = its.filter(i => fold(i.cod).includes(q) || fold(i.desc).includes(q) || fold(i.ref).includes(q) || fold(i.ctrl).includes(q)); }
     if (f.show === 'pend') its = its.filter(i => !i.mp); else if (f.show !== 'todos') its = its.filter(i => i.mp === f.show);
-    const dis = invAberto() ? '' : 'disabled';
-    box.innerHTML = its.map(i => `<div class="it s-${i.mp === 'ok' ? 'ok' : i.mp === 'nao' ? 'div' : 'pend'}" data-k="${esc(i.k)}">
+    const dis0 = invAberto() ? '' : 'disabled'; const vq = pode('mapQtd');
+    box.innerHTML = its.map(i => { const dis = dis0 || (i.mpU && i.mpU.uid !== S.me.uid && !pode('mapAlterar') ? 'disabled title="Mapeado por outra pessoa"' : ''); return `<div class="it s-${i.mp === 'ok' ? 'ok' : i.mp === 'nao' ? 'div' : 'pend'}" data-k="${esc(i.k)}">
         <div style="min-width:0">
           <div class="cd"><span class="mono">${esc(i.cod)}</span>${mstB(i.mp || 'pend')}</div>
           <div class="ds">${esc(i.desc)}</div>
           <div class="meta"><span class="chip" style="font-size:13px;border-color:var(--g)"><b>CONTROLE</b> ${esc(i.ctrl || '—')}</span><span class="chip"><b>REF</b> ${esc(i.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(i.un || '—')}</span></div>
         </div>
         <div class="qbox">
-          <div class="est">Quantidade<b class="mono" style="font-size:22px">${fN(i.est)} <small style="font-size:13px">${esc(i.un || '')}</small></b></div>
+          ${vq ? `<div class="est">Quantidade<b class="mono" style="font-size:22px">${fN(i.est)} <small style="font-size:13px">${esc(i.un || '')}</small></b></div>` : ''}
           <button class="btn ${i.mp === 'nao' ? 'dan' : ''}" data-m="nao" title="Não encontrado no endereço" ${dis} style="height:46px">${ic('x')}<span class="hide-m">Não está</span></button>
           <button class="btn ${i.mp === 'ok' ? 'pri' : ''}" data-m="ok" title="Está no físico" ${dis} style="height:46px;min-width:110px;justify-content:center">${ic('ok')} OK</button>
         </div>
         ${i.mpU ? `<div class="who"><span>${ic('pin')} ${esc(i.mpU.nome)} · ${fDT(i.mpU.em)}</span></div>` : ''}
-      </div>`).join('') || `<div class="card empty">${ic('ok')}<div>${f.show === 'pend' ? 'Todos os itens deste endereço já foram mapeados.' : 'Nenhum item neste filtro.'}</div></div>`;
+      </div>`; }).join('') || `<div class="card empty">${ic('ok')}<div>${f.show === 'pend' ? 'Todos os itens deste endereço já foram mapeados.' : 'Nenhum item neste filtro.'}</div></div>`;
     $$('[data-m]', box).forEach(b => b.onclick = async () => { const k = b.closest('.it').dataset.k; const i = compute().byKey[k];
       const novo = i.mp === b.dataset.m ? null : b.dataset.m; // clicar de novo desmarca
       if (f.show === 'pend' && novo) { const r = b.closest('.it'); r.style.transition = 'opacity .3s, transform .3s'; r.style.opacity = '0'; r.style.transform = 'translateX(40px)'; }
@@ -1879,9 +1886,10 @@ VIEWS.permissoes = {
     el.innerHTML = `<div class="grid g2" style="align-items:start">
       <div class="card"><h3>${ic('perm')} O que cada perfil pode fazer <small>salva na hora</small></h3>
         <table class="tbl perm"><thead><tr><th>Ação</th><th>Supervisor</th><th>Contador</th></tr></thead><tbody>
-        ${PERM_CFG.map(([a, t]) => `<tr><td>${t}</td>${['supervisor', 'contador'].map(p => `<td><label class="switch" style="display:inline-block"><input type="checkbox" data-p="${p}" data-a="${a}" ${val(p, a) ? 'checked' : ''}><span></span></label></td>`).join('')}</tr>`).join('')}
+        ${[['geral', 'Geral', 'equipes'], ['inv', 'Inventário (contagem)', 'caixa'], ['map', 'Mapeamento', 'mapa']].map(([sec, tit, ico]) => `<tr><td colspan="3" style="background:var(--panel2);font-family:var(--cond);font-weight:700;font-size:15px;color:${sec === 'map' ? '#6b3fa0' : 'var(--g2)'};padding-top:12px">${ic(ico)} ${tit}</td></tr>` +
+        PERM_CFG.filter(x => x[3] === sec).map(([a, t]) => `<tr><td>${t}</td>${['supervisor', 'contador'].map(p => `<td><label class="switch" style="display:inline-block"><input type="checkbox" data-p="${p}" data-a="${a}" ${val(p, a) ? 'checked' : ''}><span></span></label></td>`).join('')}</tr>`).join('')).join('')}
         </tbody></table>
-        <p class="muted" style="font-size:12.5px;margin-bottom:0">Desligar "Ver quantidade do sistema" deixa a contagem <b>cega</b> para aquele perfil (recomendado para evitar contagem "de olho" no sistema).</p>
+        <p class="muted" style="font-size:12.5px;margin-bottom:0">Desligar "Ver quantidade do sistema na contagem" deixa a contagem <b>cega</b> para aquele perfil (recomendado para evitar contagem "de olho" no sistema). As permissões de Mapeamento valem só quando um mapeamento está aberto.</p>
       </div>
       <div class="grid" style="align-content:start"><div class="card"><h3>${ic('recont')} Recontagem automática</h3>
         <div class="row"><span class="grow">Enviar para recontagem todo item que divergir na 1ª contagem. Se a recontagem bater, o item fica OK; se não, a divergência é confirmada.</span><label class="switch"><input type="checkbox" id="pRecAuto" ${recAuto() ? 'checked' : ''}><span></span></label></div></div>
