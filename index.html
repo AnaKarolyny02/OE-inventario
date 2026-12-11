@@ -2591,7 +2591,7 @@ async function gerarPDF(sp) {
     doc.autoTable({
       startY: y, head: [s.cols.map(c => c.h)], body: s.rows.map(r => r.map((v, ix) => fmtCel(v, s.cols[ix]))),
       foot: s.tot ? [s.tot.map((v, ix) => fmtCel(v, s.cols[ix] || {}))] : undefined, showFoot: 'lastPage',
-      theme: 'plain', margin: { top: TOPO + 2, left: M, right: M, bottom: 14 },
+      theme: 'plain', rowPageBreak: 'avoid', margin: { top: TOPO + 2, left: M, right: M, bottom: 14 }, // linha nunca é cortada entre páginas
       styles: { font: 'helvetica', fontSize: 7.2, cellPadding: { top: 1.4, bottom: 1.4, left: 1.5, right: 1.5 }, textColor: [25, 30, 27], lineColor: [226, 232, 227], lineWidth: { bottom: .15 }, overflow: 'linebreak', valign: 'middle', minCellHeight: s.ficha ? 8 : 0 },
       headStyles: { fillColor: VERDE, textColor: 255, fontStyle: 'bold', fontSize: 6.8 },
       footStyles: { fillColor: [229, 244, 232], textColor: [20, 32, 26], fontStyle: 'bold' },
