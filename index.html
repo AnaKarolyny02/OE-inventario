@@ -2244,7 +2244,7 @@ VIEWS.base = {
     l.innerHTML = ids.map(id => { const v = S.inv[id]; const at = id === S.invId; const K = at ? kpis(D.items, D.locList) : null; const imp = v.ultimaImportacao;
       return `<div style="padding:12px;border:1px solid ${at ? 'var(--g)' : 'var(--line)'};border-radius:12px;margin-bottom:10px;background:${at ? 'var(--g3)' : 'transparent'}">
         <div class="row"><b class="grow cond" style="font-size:18px">${esc(v.nome)}</b>${v.status === 'encerrado' ? '<span class="st st-div">Encerrado</span>' : '<span class="st st-ok">Aberto</span>'}</div>
-        <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Criado em ${fDT(v.criadoEm)} por ${esc(v.criadoPor || '—')}${imp ? `<br>Última importação: ${fDT(imp.em)} · ${esc(imp.arquivo)} · ${imp.modo === 'substituir' ? 'substituição' : 'mesclagem'} (${imp.novos} novos, ${imp.atualizados} atualizados)` : ''}${K && tipoInv(id) === 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.tot ? D.items.filter(i => i.mp).length / K.tot : 0)} mapeado</b>` : ''}${K && tipoInv(id) !== 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.prog)} contado · acuracidade ${fP(K.acItem)}</b>` : ''}</div>
+        <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Criado em ${fDT(v.criadoEm)} por ${esc(v.criadoPor || '—')}${imp ? `<br>Última importação: ${fDT(imp.em)} · ${esc(imp.arquivo)} · ${imp.modo === 'substituir' ? 'substituição' : 'mesclagem'} (${imp.novos} novos, ${imp.atualizados} atualizados${imp.removidos ? ', ' + imp.removidos + ' removidos' : ''})` : ''}${K && tipoInv(id) === 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.tot ? D.items.filter(i => i.mp).length / K.tot : 0)} mapeado</b>` : ''}${K && tipoInv(id) !== 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.prog)} contado · acuracidade ${fP(K.acItem)}</b>` : ''}</div>
         <div class="row">${!at ? `<button class="btn sm" data-sel="${id}">Selecionar</button>` : '<span class="chip">selecionado</span>'}
         ${pode('inventarios') ? `<button class="btn sm ghost" data-ren="${id}">${ic('edit')}</button><button class="btn sm ghost" data-st="${id}">${v.status === 'encerrado' ? 'Reabrir' : 'Encerrar'}</button>` : ''}
         ${pode('excluir') ? `<button class="btn sm ghost" data-del="${id}" style="color:var(--r)">${ic('lixo')}</button>` : ''}</div></div>`; }).join('') || `<div class="empty">${ic(TIPO[l.dataset.t][1])}<div>Nenhum ${l.dataset.t === 'mapeamento' ? 'mapeamento' : 'inventário'} ainda.</div></div>`;
@@ -2266,14 +2266,14 @@ VIEWS.base = {
       ${!invAtual() ? `<p class="muted">Crie um inventário antes de importar.</p>` : `
       <div class="drop" id="drop"><div>${ic('upload')}</div><b>Arraste a planilha aqui ou clique para escolher</b><div class="muted" style="font-size:13px;margin-top:4px">.xls / .xlsx / .csv — colunas: Cód. Produto, Produto, Unidade, Controle, Estoque, Cód. Local, Local (Referência opcional)</div><input type="file" id="fImp" accept=".xls,.xlsx,.csv" hidden></div>
       <div class="modes">
-        <label class="mode ${modo === 'mesclar' ? 'on' : ''}"><input type="radio" name="imod" value="mesclar" ${modo === 'mesclar' ? 'checked' : ''}><span><b>Atualizar (mesclar)</b><small>Inclui itens novos e atualiza a quantidade de estoque e os dados dos existentes. <b>${modoMap() ? 'Nenhuma marcação' : 'Nenhuma contagem'} é perdida.</b></small></span></label>
+        <label class="mode ${modo === 'mesclar' ? 'on' : ''}"><input type="radio" name="imod" value="mesclar" ${modo === 'mesclar' ? 'checked' : ''}><span><b>Atualizar (mesclar)</b><small>Inclui itens novos, atualiza o estoque dos que já existem (mantendo ${modoMap() ? 'as marcações' : 'as contagens'}) e <b>remove os itens que não vierem no arquivo</b>, com ${modoMap() ? 'a marcação' : 'a contagem'} deles.</small></span></label>
         <label class="mode dz ${modo === 'substituir' ? 'on' : ''}"><input type="radio" name="imod" value="substituir" ${modo === 'substituir' ? 'checked' : ''}><span><b>Substituir tudo</b><small>Apaga a base, <b>${modoMap() ? 'todas as marcações de mapeamento' : 'todas as contagens'}</b> ${modoMap() ? '' : 'e status das locações '}e carrega o arquivo do zero.</small></span></label>
       </div>
       ${p ? `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
         <div class="row"><b class="grow">${ic('relatorios')} ${esc(p.arquivo)}</b><span class="muted">${p.rows.length} linhas · ${new Set(p.rows.map(r => r.lk)).size} locações</span></div>
         <div class="muted" style="font-size:12.5px;margin-top:4px">Colunas reconhecidas: ${Object.entries(p.map).filter(([, v]) => v >= 0).map(([k]) => `<span class="chip">${k}</span>`).join(' ')}${p.map.ref < 0 ? ' · <b>Referência extraída da descrição ("REF. …")</b>' : ''}</div>
-        ${modo === 'mesclar' ? `<div class="pv"><div><small>Novos itens</small><b style="color:var(--g)">${p.diff.novos}</b></div><div><small>Estoque alterado</small><b style="color:var(--info)">${p.diff.qtd}</b></div><div><small>Sem alteração</small><b>${p.diff.iguais}</b></div><div><small>Só na base atual</small><b class="muted">${p.diff.ausentes}</b></div></div>
-          <p class="muted" style="font-size:12.5px;margin:0 0 10px">Itens que estão só na base atual (${p.diff.ausentes}) <b>são mantidos</b>, com as contagens. ${p.diff.contadosAlterados ? `<b style="color:var(--rec)">${p.diff.contadosAlterados} item(ns) já contados tiveram o estoque alterado — a divergência será recalculada.</b>` : ''}</p>`
+        ${modo === 'mesclar' ? `<div class="pv"><div><small>Novos itens</small><b style="color:var(--g)">${p.diff.novos}</b></div><div><small>Estoque alterado</small><b style="color:var(--info)">${p.diff.qtd}</b></div><div><small>Sem alteração</small><b>${p.diff.iguais}</b></div><div><small>Serão removidos</small><b style="color:${p.diff.ausentes ? 'var(--r)' : 'inherit'}">${p.diff.ausentes}</b></div></div>
+          <p class="muted" style="font-size:12.5px;margin:0 0 10px">${p.diff.ausentes ? `<b style="color:var(--r)">${p.diff.ausentes} item(ns) não vieram no arquivo e serão removidos${p.diff.ausContados ? `, ${p.diff.ausContados} deles já ${modoMap() ? 'mapeados' : 'contados'} (a ${modoMap() ? 'marcação' : 'contagem'} sai junto e deixa de contar na acuracidade)` : ''}.</b> ` : 'Todos os itens atuais vieram no arquivo. '}Itens registrados como "fora da base" são mantidos. ${p.diff.contadosAlterados ? `<b style="color:var(--rec)">${p.diff.contadosAlterados} item(ns) já contados tiveram o estoque alterado — a divergência será recalculada.</b>` : ''}</p>`
         : `<div class="pv"><div><small>Itens no arquivo</small><b>${p.rows.length}</b></div><div><small>Itens atuais</small><b>${Object.keys(S.itens).length}</b></div><div><small>Contagens a apagar</small><b style="color:var(--r)">${Object.keys(S.cont).length}</b></div><div><small>Locações</small><b>${new Set(p.rows.map(r => r.lk)).size}</b></div></div>`}
         <div class="row"><button class="btn ${modo === 'substituir' ? 'dan' : 'pri'}" id="bAplicar">${ic(modo === 'substituir' ? 'alerta' : 'ok')} ${modo === 'substituir' ? 'Substituir tudo' : 'Aplicar atualização'}</button><button class="btn ghost" id="bCancImp">Cancelar</button></div>
       </div>` : ''}`}`;
@@ -2294,15 +2294,22 @@ VIEWS.base = {
       const d = { novos: 0, qtd: 0, iguais: 0, ausentes: 0, contadosAlterados: 0 };
       const keys = new Set();
       for (const r of p.rows) { keys.add(r.k); const o = S.itens[r.k]; if (!o) d.novos++; else if (Math.abs((o.est || 0) - r.est) > 1e-9) { d.qtd++; if (S.cont[r.k] && S.cont[r.k].n) d.contadosAlterados++; } else d.iguais++; }
-      d.ausentes = Object.entries(S.itens).filter(([k, v]) => !keys.has(k) && !v.extra).length;
+      const aus = Object.entries(S.itens).filter(([k, v]) => !keys.has(k) && !v.extra).map(([k]) => k);
+      d.ausentes = aus.length; d.ausKeys = aus;
+      d.ausContados = aus.filter(k => (S.cont[k] && S.cont[k].n) || (S.map && S.map[k])).length;
       p.diff = d; this.parsed = p; this.drawImport();
     } catch (e) { console.error(e); toast(e.message || 'Não foi possível ler a planilha', 'err', 6000); }
   },
   async aplicar() {
     const p = this.parsed; if (!p) return; const modo = this.modo || 'mesclar'; const id = S.invId;
     if (modo === 'substituir' && !(await confirmar(`Isto vai <b>apagar ${Object.keys(S.itens).length} itens e ${Object.keys(S.cont).length} contagens</b> do inventário <b>${esc(invAtual().nome)}</b> e carregar ${p.rows.length} itens do arquivo. As equipes são mantidas.`, { ok: 'Substituir tudo', perigo: true, digitar: 'SUBSTITUIR', titulo: 'Substituir base' }))) return;
+    const aus = modo === 'mesclar' ? (p.diff.ausKeys || []) : [];
+    if (aus.length && !(await confirmar(`<b>${aus.length}</b> item(ns) da base atual não vieram no arquivo e serão <b>removidos</b>${p.diff.ausContados ? `, junto com ${modoMap() ? 'a marcação' : 'a contagem e a recontagem'} de <b>${p.diff.ausContados}</b> item(ns) já ${modoMap() ? 'mapeados' : 'contados'}` : ''}. Isso não pode ser desfeito (baixe o backup antes, se quiser guardar).`, { ok: 'Atualizar e remover', perigo: true, titulo: 'Remover itens fora do arquivo' }))) return;
     const bt = $('#bAplicar'); bt.disabled = true; bt.textContent = 'Gravando…';
     try {
+      if (aus.length) { let lt = {}, c = 0; // remove o item e tudo dele: contagem, recontagem, mapeamento
+        for (const k of aus) { lt[`itens/${id}/${k}`] = null; lt[`contagens/${id}/${k}`] = null; lt[`mapeamento/${id}/${k}`] = null; if (++c % 300 === 0) { await B.update(lt); lt = {}; } }
+        if (Object.keys(lt).length) await B.update(lt); }
       if (modo === 'substituir') await B.update({ ['itens/' + id]: null, ['contagens/' + id]: null, ['locStatus/' + id]: null, ['mapeamento/' + id]: null });
       const agora = Date.now(); let lote = {}, n = 0;
       for (const r of p.rows) {
@@ -2312,9 +2319,9 @@ VIEWS.base = {
         if (++n % 400 === 0) { await B.update(lote); lote = {}; bt.textContent = `Gravando… ${n}`; }
       }
       if (Object.keys(lote).length) await B.update(lote);
-      const info = { em: agora, arquivo: p.arquivo, modo, novos: modo === 'mesclar' ? p.diff.novos : p.rows.length, atualizados: modo === 'mesclar' ? p.diff.qtd : 0, iguais: modo === 'mesclar' ? p.diff.iguais : 0, total: p.rows.length, por: S.nome };
+      const info = { em: agora, arquivo: p.arquivo, modo, novos: modo === 'mesclar' ? p.diff.novos : p.rows.length, atualizados: modo === 'mesclar' ? p.diff.qtd : 0, iguais: modo === 'mesclar' ? p.diff.iguais : 0, removidos: aus.length, total: p.rows.length, por: S.nome };
       await B.update({ [`inventarios/${id}/ultimaImportacao`]: info, [`inventarios/${id}/importacoes/${B.push('x')}`]: info });
-      toast(modo === 'mesclar' ? `Base atualizada: ${info.novos} novos, ${info.atualizados} com estoque alterado` : `Base substituída: ${p.rows.length} itens`, 'ok', 5000);
+      toast(modo === 'mesclar' ? `Base atualizada: ${info.novos} novos, ${info.atualizados} com estoque alterado, ${info.removidos} removidos` : `Base substituída: ${p.rows.length} itens`, 'ok', 5000);
       this.parsed = null; this.drawImport();
     } catch (e) { console.error(e); toast(errMsg(e), 'err', 6000); bt.disabled = false; }
   }
