@@ -188,6 +188,24 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .tile .dot{position:absolute;top:5px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--div)}
 .tile.flash{animation:tileflash 1.6s ease 2}
 .lc.aqui{animation:tileflash 1.3s ease 2;border-color:var(--g)!important}
+.calc-fab{position:fixed;right:18px;bottom:22px;z-index:380;width:54px;height:54px;border-radius:50%;border:0;background:var(--g);color:#fff;display:grid;place-items:center;box-shadow:0 8px 22px rgba(12,106,39,.4);cursor:pointer;transition:transform .15s,bottom .25s}
+.calc-fab:hover{transform:scale(1.07)}.calc-fab.on{background:var(--g2)}
+.calc-fab .ic{width:24px;height:24px}
+body:has(.prox-bar) .calc-fab{bottom:200px}
+.calc-pn{position:fixed;right:18px;bottom:86px;z-index:381;width:280px;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.3);padding:12px;animation:pop .2s cubic-bezier(.2,1.4,.4,1)}
+.calc-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.calc-h b{font-family:var(--cond);font-size:17px}
+.calc-v{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;text-align:right;margin-bottom:10px}
+.calc-e{font-size:12.5px;color:var(--muted);min-height:16px;word-break:break-all}
+.calc-r{font-family:var(--cond);font-size:32px;font-weight:700;line-height:1.1;word-break:break-all}
+.calc-k{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.calc-k button{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:19px;font-weight:600;cursor:pointer}
+.calc-k button:active{transform:scale(.95)}
+.calc-k .fn{background:var(--panel2);color:var(--muted)}.calc-k .op{background:var(--g3);color:var(--g2);font-size:22px}
+[data-theme=dark] .calc-k .op{color:var(--g)}
+.calc-k .eq{background:var(--g);color:#fff;border-color:var(--g)}
+.calc-use{width:100%;justify-content:center;margin-top:10px}
+@media (max-width:900px){.calc-fab{right:14px;bottom:16px}.calc-pn{right:10px;left:10px;width:auto;bottom:80px}}
+@media print{.calc-fab,.calc-pn{display:none!important}}
 .prox-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:420;width:min(460px,calc(100% - 24px));background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--g);border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.28);padding:14px 16px;animation:pbin .35s cubic-bezier(.2,1.3,.4,1)}
 .prox-bar.sai{animation:tout .3s forwards}
 .prox-bar .pb-t b{display:block;font-family:var(--cond);font-size:19px}
@@ -301,7 +319,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
 .mdl-f{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
 @keyframes fade{from{opacity:0}}
 @keyframes pop{from{transform:scale(.94) translateY(10px);opacity:0}}
-#toasts{position:fixed;right:18px;bottom:18px;z-index:300;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#toasts{position:fixed;right:18px;bottom:88px;z-index:300;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .toast{background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;gap:9px;align-items:center;font-weight:600;max-width:380px;animation:tin .35s cubic-bezier(.2,1.3,.4,1)}
 .toast.err{background:var(--r);color:#fff}
 .toast.ok .ic{color:var(--g)}
@@ -866,6 +884,7 @@ function renderPendente(msg) {
   $('#bSair').onclick = () => B.signOut();
 }
 function renderLogin() {
+  $('#calcFab') && $('#calcFab').remove(); $('#calcPn') && $('#calcPn').remove();
   unsubInv.forEach(f => f()); unsubInv = [];
   $('#root').innerHTML = `
   <div id="login">
@@ -954,6 +973,7 @@ const NAV = [
   { id: 'permissoes', t: 'Permissões', ic: 'perm', ok: () => pode('permissoes') }
 ];
 function renderShell() {
+  setTimeout(montarCalc, 0);
   $('#root').innerHTML = `
   <div id="app" class="${S.collapsed ? 'collapsed' : ''}">
     <aside id="sb">
@@ -1122,11 +1142,14 @@ VIEWS.painel = {
 function dlgLocacao(lk) {
   const D = compute(); const L = D.locs[lk]; if (!L) return;
   const verEst = S.perfil !== 'contador' || pode('verEstoque');
-  modal({ title: `${ic('pin')} ${esc(L.local)}`, wide: true, body: `
+  const temRec = L.itens.some(podeRecontar);
+  const m = modal({ foot: temRec ? `<button class="btn" data-recall>${ic('recont')} Pedir recontagem do endereço inteiro</button>` : '', title: `${ic('pin')} ${esc(L.local)}`, wide: true, body: `
     <div class="row" style="margin-bottom:12px"><span class="chip"><b>Itens</b> ${L.tot}</span><span class="chip"><b>Contados</b> ${L.cnt}</span><span class="chip"><b>Divergentes</b> ${L.div}</span><span class="chip"><b>Progresso</b> ${fP(L.pct)}</span>${L.eqs.map(id => `<span class="chip" style="border-color:${(S.eq[id] || {}).cor}">${esc((S.eq[id] || {}).nome)}</span>`).join('')}</div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Código</th><th>Descrição</th><th>Ref.</th><th>UN</th><th>Controle</th>${verEst ? '<th class="num">Estoque</th>' : ''}<th class="num">Contado</th>${verEst ? '<th class="num">Dif.</th>' : ''}<th>Status</th><th>Contador</th></tr></thead><tbody>
-    ${L.itens.map(i => `<tr><td class="mono"><b>${esc(i.cod)}</b></td><td>${esc(i.desc)}</td><td>${esc(i.ref || '')}</td><td>${esc(i.un)}</td><td>${esc(i.ctrl || '')}</td>${verEst ? `<td class="num mono">${fN(i.est)}</td>` : ''}<td class="num mono">${fN(i.q)}</td>${verEst ? `<td class="num mono ${i.dif < 0 ? 'neg' : i.dif > 0 ? 'pos' : ''}">${i.dif == null ? '—' : (i.dif > 0 ? '+' : '') + fN(i.dif)}</td>` : ''}<td>${stB(verEst ? i.st : (i.q != null ? 'cnt' : i.st))}</td><td>${i.last ? esc(i.last.nome) + ' <span class="muted">' + fT(i.last.em) + '</span>' : '—'}</td></tr>`).join('')}
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Código</th><th>Descrição</th><th>Ref.</th><th>UN</th><th>Controle</th>${verEst ? '<th class="num">Estoque</th>' : ''}<th class="num">Contado</th>${verEst ? '<th class="num">Dif.</th>' : ''}<th>Status</th><th>Contador</th>${temRec ? '<th></th>' : ''}</tr></thead><tbody>
+    ${L.itens.map(i => `<tr><td class="mono"><b>${esc(i.cod)}</b></td><td>${esc(i.desc)}</td><td>${esc(i.ref || '')}</td><td>${esc(i.un)}</td><td>${esc(i.ctrl || '')}</td>${verEst ? `<td class="num mono">${fN(i.est)}</td>` : ''}<td class="num mono">${fN(i.q)}</td>${verEst ? `<td class="num mono ${i.dif < 0 ? 'neg' : i.dif > 0 ? 'pos' : ''}">${i.dif == null ? '—' : (i.dif > 0 ? '+' : '') + fN(i.dif)}</td>` : ''}<td>${stB(verEst ? i.st : (i.q != null ? 'cnt' : i.st))}</td><td>${i.last ? esc(i.last.nome) + ' <span class="muted">' + fT(i.last.em) + '</span>' : '—'}</td>${temRec ? `<td>${podeRecontar(i) ? `<button class="btn sm ghost" data-rq="${esc(i.k)}" title="Pedir recontagem">${ic('recont')}</button>` : ''}</td>` : ''}</tr>`).join('')}
     </tbody></table></div>` });
+  $$('[data-rq]', m.el).forEach(b => b.onclick = () => dlgPedirRec([b.dataset.rq], () => b.remove()));
+  const ra = $('[data-recall]', m.el); if (ra) ra.onclick = () => dlgPedirRec(L.itens.filter(podeRecontar).map(i => i.k), () => m.close());
 }
 
 /* ---------- Contagem ---------- */
@@ -1226,7 +1249,7 @@ VIEWS.contagem = {
     const val = i.st === 'rec' ? '' : (i.q != null ? String(i.q).replace('.', ',') : '');
     const hist = Object.keys(i.rounds || {}).length;
     return `<div class="it s-${st}" data-k="${esc(i.k)}">
-      ${i.st === 'rec' ? `<div class="recbn">${ic('recont')} ${i.auto ? 'Divergência na 1ª contagem' : 'Recontagem solicitada'} — conte novamente${hist && S.perfil !== 'contador' ? ` (contagem anterior: ${fN((i.rounds['r' + i.n] || {}).q)} por ${esc((i.rounds['r' + i.n] || {}).nome || '')})` : ''}</div>` : ''}
+      ${i.st === 'rec' ? `<div class="recbn">${ic('recont')} ${i.auto ? 'Divergência na 1ª contagem' : `Recontagem pedida${(S.cont[i.k] || {}).recPor ? ' por ' + esc(S.cont[i.k].recPor) : ''}${(S.cont[i.k] || {}).recMotivo ? ': ' + esc(S.cont[i.k].recMotivo) : ''}`} — conte novamente${hist && S.perfil !== 'contador' ? ` (contagem anterior: ${fN((i.rounds['r' + i.n] || {}).q)} por ${esc((i.rounds['r' + i.n] || {}).nome || '')})` : ''}</div>` : ''}
       <div style="min-width:0">
         <div class="cd"><span class="mono">${esc(i.cod)}</span>${stB(st)}${i.extra ? '<span class="chip" style="color:var(--info)">fora da base</span>' : ''}</div>
         <div class="ds">${esc(i.desc)}</div>
@@ -1237,11 +1260,12 @@ VIEWS.contagem = {
         <input class="inp qin mono" inputmode="decimal" enterkeyhint="next" placeholder="Qtd" value="${esc(val)}" ${dis} aria-label="Quantidade contada">
         <button class="btn pri svb" title="Salvar" ${dis}>${ic('ok')}</button>
       </div>
-      ${i.last ? `<div class="who"><span>${ic('contagem')} ${esc(i.last.nome)} · ${fDT(i.last.em)}</span>${i.n > 1 ? `<span>${i.n}ª contagem</span>` : ''}${verEst && i.dif ? `<span style="color:var(--div);font-weight:700">Diferença: ${i.dif > 0 ? '+' : ''}${fN(i.dif)}</span>` : ''}</div>` : ''}
+      ${i.last ? `<div class="who"><span>${ic('contagem')} ${esc(i.last.nome)} · ${fDT(i.last.em)}</span>${i.n > 1 ? `<span>${i.n}ª contagem</span>` : ''}${verEst && i.dif ? `<span style="color:var(--div);font-weight:700">Diferença: ${i.dif > 0 ? '+' : ''}${fN(i.dif)}</span>` : ''}${podeRecontar(i) ? `<a href="#" class="pedeRec" style="margin-left:auto;font-weight:600">${ic('recont')} Pedir recontagem</a>` : ''}</div>` : ''}
     </div>`;
   },
   bind(box) {
     $$('.it', box).forEach(r => {
+      const pr = $('.pedeRec', r); if (pr) pr.onclick = e => { e.preventDefault(); dlgPedirRec([r.dataset.k]); };
       const inp = $('.qin', r), b = $('.svb', r);
       const save = async () => {
         const q = num(inp.value); if (q == null || q < 0) { inp.focus(); inp.select(); toast('Informe uma quantidade válida', 'err'); return; }
@@ -1351,6 +1375,69 @@ function avisoProximo({ titulo, sub, prox, abrir, voltar }) {
   return el;
 }
 
+/* ---------- Recontagem manual (admin / supervisor) ---------- */
+const MOTIVOS_REC = ['Dúvida na quantidade', 'Conferir controle / lote', 'Item pode estar em outro endereço', 'Conferência por amostragem', 'Outro'];
+const podeRecontar = i => pode('recontagem') && invAberto() && (i.st === 'ok' || i.st === 'div');
+function dlgPedirRec(keys, onOk) {
+  const D = compute(); const its = keys.map(k => D.byKey[k]).filter(Boolean).filter(i => i.st === 'ok' || i.st === 'div');
+  if (!its.length) return toast('Nenhum item contado para recontar', 'info');
+  const m = modal({ title: `${ic('recont')} Pedir recontagem`, body: `
+    <p style="margin-top:0">${its.length === 1 ? `<b>${esc(its[0].cod)}</b> · ${esc(its[0].desc)}<br><span class="muted">${esc(its[0].local)} · controle ${esc(its[0].ctrl || '—')} · última contagem: ${fN(its[0].q)} ${esc(its[0].un || '')} por ${esc(its[0].last ? its[0].last.nome : '')}</span>`
+      : `<b>${its.length} itens</b> já contados vão voltar para a <b>Recontagem</b> (${its.filter(i => i.st === 'ok').length} OK, ${its.filter(i => i.st === 'div').length} divergentes).`}</p>
+    <div class="fld"><label class="lbl">Motivo</label><select class="inp" id="rqM">${MOTIVOS_REC.map(o => `<option>${o}</option>`).join('')}</select></div>
+    <div class="fld"><label class="lbl">Observação para quem vai recontar (opcional)</label><input class="inp" id="rqO" placeholder="Ex.: conferir caixas fechadas no fundo da prateleira"></div>
+    <p class="muted" style="font-size:12.5px;margin:0">O item sai da contagem atual e aparece na aba <b>Recontagem</b>. A contagem anterior fica guardada no histórico. Se a recontagem bater com o sistema, ele fica OK; se não, a divergência é confirmada.</p>`,
+    foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('recont')} Enviar para recontagem</button>` });
+  $('[data-c]', m.el).onclick = m.close;
+  $('[data-s]', m.el).onclick = async () => {
+    const mot = $('#rqM', m.el).value, obs = $('#rqO', m.el).value.trim(); const u = {};
+    its.forEach(i => { const b = `contagens/${S.invId}/${i.k}`; u[b + '/rec'] = true; u[b + '/recPor'] = S.nome; u[b + '/recMotivo'] = mot + (obs ? ' — ' + obs : ''); u[b + '/recEm'] = B.TS(); });
+    try { await B.update(u); m.close(); toast(its.length === 1 ? `Recontagem pedida: ${its[0].cod}` : `${its.length} itens enviados para recontagem`); onOk && onOk(); } catch (e) { toast(errMsg(e), 'err'); }
+  };
+}
+
+/* ---------- Calculadora flutuante ---------- */
+let ultQin = null;
+document.addEventListener('focusin', e => { if (e.target.classList && e.target.classList.contains('qin')) ultQin = e.target; });
+function montarCalc() {
+  if ($('#calcFab')) return;
+  const fab = document.createElement('button'); fab.id = 'calcFab'; fab.className = 'calc-fab'; fab.title = 'Calculadora';
+  fab.innerHTML = `<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/></svg>`;
+  const pn = document.createElement('div'); pn.id = 'calcPn'; pn.className = 'calc-pn hide';
+  const teclas = ['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '±', '0', ',', '='];
+  pn.innerHTML = `<div class="calc-h"><b>Calculadora</b><button class="icb" data-fecha title="Fechar">${ic('x')}</button></div>
+    <div class="calc-v"><div class="calc-e" id="calcE">&nbsp;</div><div class="calc-r mono" id="calcR">0</div></div>
+    <div class="calc-k">${teclas.map(t => `<button data-k="${t}" class="${'÷×−+='.includes(t) ? 'op' : ''} ${t === '=' ? 'eq' : ''} ${'C⌫%±'.includes(t) ? 'fn' : ''}">${t}</button>`).join('')}</div>
+    <button class="btn pri calc-use" id="calcUse">${ic('ok')} Usar na quantidade</button>`;
+  document.body.append(fab, pn);
+  let expr = '', ultimo = null;
+  const mostra = () => { $('#calcE').textContent = expr || ' '; let r = avalia(expr); $('#calcR').textContent = r == null ? (expr ? '…' : '0') : fN(r, 6); };
+  const avalia = x => { if (!x) return null; let s = x.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.').replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+    if (!/^[\d+\-*/(). ]+$/.test(s)) return null; s = s.replace(/[+\-*/.]+$/, ''); if (!s) return null;
+    try { const v = Function('"use strict";return (' + s + ')')(); return isFinite(v) ? +v.toFixed(6) : null; } catch { return null; } };
+  const tecla = t => {
+    if (t === 'C') expr = '';
+    else if (t === '⌫') expr = expr.slice(0, -1);
+    else if (t === '=') { const r = avalia(expr); if (r != null) { ultimo = r; expr = String(r).replace('.', ','); } }
+    else if (t === '±') { const r = avalia(expr); if (r != null) expr = String(-r).replace('.', ','); }
+    else if ('÷×−+'.includes(t)) { if (!expr) expr = ultimo != null ? String(ultimo).replace('.', ',') : '0'; expr = expr.replace(/[÷×−+]$/, '') + t; }
+    else if (t === ',') { const pedaco = expr.split(/[÷×−+]/).pop(); if (!pedaco.includes(',')) expr += pedaco ? ',' : '0,'; }
+    else expr += t;
+    mostra();
+  };
+  $$('[data-k]', pn).forEach(b => b.onclick = () => tecla(b.dataset.k));
+  const abre = v => { pn.classList.toggle('hide', !v); fab.classList.toggle('on', v); if (v) atualizaUso(); };
+  const atualizaUso = () => { const ok = ultQin && document.body.contains(ultQin) && !ultQin.disabled; const u = $('#calcUse'); u.disabled = !ok; u.title = ok ? 'Coloca o resultado no último campo de quantidade que você tocou' : 'Toque primeiro no campo de quantidade de um item'; };
+  fab.onclick = () => abre(pn.classList.contains('hide'));
+  $('[data-fecha]', pn).onclick = () => abre(false);
+  $('#calcUse').onclick = () => { const r = avalia(expr); if (r == null) return toast('Faça a conta primeiro', 'info'); if (!ultQin || !document.body.contains(ultQin)) return toast('Toque no campo de quantidade do item', 'info');
+    ultQin.value = String(r).replace('.', ','); ultQin.closest('.it') && ultQin.closest('.it').scrollIntoView({ block: 'center', behavior: 'smooth' }); abre(false); setTimeout(() => ultQin.focus(), 200); toast('Resultado colocado — confira e salve', 'info'); };
+  document.addEventListener('keydown', e => { if (pn.classList.contains('hide') || (e.target.tagName === 'INPUT' && e.target !== document.body)) return;
+    const mp = { '*': '×', '/': '÷', '-': '−', '+': '+', 'Enter': '=', '=': '=', 'Backspace': '⌫', 'Escape': 'C', '.': ',', ',': ',' };
+    const k = /^[0-9%]$/.test(e.key) ? e.key : mp[e.key]; if (k) { e.preventDefault(); tecla(k); } });
+  mostra();
+}
+
 /* ---------- Celebração ---------- */
 function celebrar(lk) {
   const D = compute(); const L = D.locs[lk]; if (!L) return;
@@ -1445,11 +1532,9 @@ VIEWS.conferencia = {
     $('#fgrp').onchange = e => { f.grp = e.target.value; this.update(); };
     $('#feq').onchange = e => { f.eq = e.target.value; this.update(); };
     const ra = $('#bRecAll'); if (ra) ra.onclick = async () => {
-      const its = this.lista().filter(i => i.st === 'div');
-      if (!its.length) { toast('Nenhum item divergente no filtro', 'info'); return; }
-      if (!(await confirmar(`Solicitar recontagem de <b>${its.length}</b> item(ns) divergente(s) do filtro atual?`, { ok: 'Solicitar recontagem' }))) return;
-      const u = {}; its.forEach(i => { u[`contagens/${S.invId}/${i.k}/rec`] = true; u[`contagens/${S.invId}/${i.k}/recPor`] = S.nome; });
-      try { await B.update(u); toast(`${its.length} item(ns) enviados para recontagem`); } catch (e) { toast(errMsg(e), 'err'); }
+      const its = this.lista().filter(i => i.st === 'ok' || i.st === 'div');
+      if (!its.length) { toast('Nenhum item contado no filtro', 'info'); return; }
+      dlgPedirRec(its.map(i => i.k));
     };
     const desc = () => { const f = S.f.conf, p = []; if (f.st) p.push('Status ' + ST[f.st][0]); if (f.grp) p.push('Grupo ' + f.grp); if (f.eq) p.push('Equipe ' + (S.eq[f.eq] || {}).nome); if (f.q) p.push('Busca "' + f.q + '"'); return p.join(', '); };
     const tit = () => S.f.conf.st === 'div' ? 'Relatório de Divergências' : S.f.conf.st ? 'Itens · ' + ST[S.f.conf.st][0] : 'Conferência de Itens';
@@ -1485,13 +1570,13 @@ VIEWS.conferencia = {
     const lim = 600; const show = its.slice(0, lim);
     t.innerHTML = its.length ? `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr>${cols.map(c => `<th class="${c[2] ? 'num' : ''}" data-s="${c[0] || ''}">${c[1]}${f.sort === c[0] ? (f.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
       ${show.map(i => `<tr data-k="${esc(i.k)}"><td><b>${esc(i.local)}</b></td><td class="mono"><b>${esc(i.cod)}</b></td><td>${esc(i.desc)}${i.extra ? ' <span class="chip">fora da base</span>' : ''}</td><td>${esc(i.ref || '')}</td><td>${esc(i.un)}</td><td>${esc(i.ctrl || '')}</td><td class="num mono">${fN(i.est)}</td><td class="num mono">${fN(i.q)}</td><td class="num mono ${i.dif < 0 ? 'neg' : i.dif > 0 ? 'pos' : ''}">${i.dif == null ? '—' : (i.dif > 0 ? '+' : '') + fN(i.dif)}</td><td>${stB(i.st)}${i.n > 1 ? ` <span class="chip">${i.n}ª</span>` : ''}</td><td>${i.last ? esc(i.last.nome) + '<br><small class="muted">' + fDT(i.last.em) + '</small>' : '—'}</td>
-      <td style="white-space:nowrap">${pode('recontagem') && i.st === 'div' && invAberto() ? `<button class="btn sm" data-a="rec" title="Solicitar recontagem">${ic('recont')}</button>` : ''}${i.n ? `<button class="btn sm ghost" data-a="hist" title="Histórico">${ic('hist')}</button>` : ''}${pode('excluir') && i.n ? `<button class="btn sm ghost" data-a="del" title="Excluir contagem (admin)" style="color:var(--r)">${ic('lixo')}</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap">${podeRecontar(i) ? `<button class="btn sm" data-a="rec" title="Pedir recontagem">${ic('recont')}</button>` : ''}${i.n ? `<button class="btn sm ghost" data-a="hist" title="Histórico">${ic('hist')}</button>` : ''}${pode('excluir') && i.n ? `<button class="btn sm ghost" data-a="del" title="Excluir contagem (admin)" style="color:var(--r)">${ic('lixo')}</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>${its.length > lim ? `<div class="muted" style="padding:10px 14px">Mostrando ${lim} de ${its.length}. Refine os filtros ou exporte para Excel.</div>` : ''}` : `<div class="empty">${ic('ok')}<div>Nenhum item neste filtro.</div></div>`;
     $$('th[data-s]', t).forEach(th => th.onclick = () => { if (!th.dataset.s) return; if (f.sort === th.dataset.s) f.dir *= -1; else { f.sort = th.dataset.s; f.dir = th.dataset.s === 'dif' ? 1 : 1; } this.update(); });
     $$('[data-a]', t).forEach(b => b.onclick = async () => {
       const k = b.closest('tr').dataset.k, i = compute().byKey[k];
       if (b.dataset.a === 'hist') return dlgHist(i);
-      if (b.dataset.a === 'rec') { try { await B.update({ [`contagens/${S.invId}/${k}/rec`]: true, [`contagens/${S.invId}/${k}/recPor`]: S.nome }); toast('Recontagem solicitada: ' + i.cod); } catch (e) { toast(errMsg(e), 'err'); } }
+      if (b.dataset.a === 'rec') return dlgPedirRec([k]);
       if (b.dataset.a === 'del') { if (await confirmar(`Excluir <b>todas as contagens</b> do item ${esc(i.cod)} em ${esc(i.local)}? O item volta a ficar pendente.`, { ok: 'Excluir', perigo: true })) { try { await B.remove(`contagens/${S.invId}/${k}`); toast('Contagem excluída'); } catch (e) { toast(errMsg(e), 'err'); } } }
     });
   }
@@ -1979,10 +2064,10 @@ function dlgProduto(pk) {
     <div class="row" style="margin-bottom:12px"><span class="chip"><b>REF</b> ${esc(p.ref || '—')}</span><span class="chip"><b>UN</b> ${esc(p.un)}</span><span class="chip"><b>CONTROLE</b> ${esc(p.ctrl || '—')}</span><span class="chip"><b>Endereços</b> ${p.n}</span>${ve ? `<span class="chip"><b>Sistema total</b> ${fN(p.est)}</span>` : ''}<span class="chip"><b>Contado</b> ${p.cnt ? fN(p.q) : '—'} (${p.cnt}/${p.n} end.)</span>${ve && p.dif != null ? `<span class="chip" style="color:${p.dif ? 'var(--div)' : 'var(--ok)'}"><b>Diferença</b> ${p.dif > 0 ? '+' : ''}${fN(p.dif)}</span>` : ''}</div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Endereço</th><th>Equipe</th>${ve ? '<th class="num">Sistema</th>' : ''}<th class="num">Contado</th>${ve ? '<th class="num">Dif.</th>' : ''}<th>Status</th><th>Contador</th><th></th></tr></thead><tbody>
     ${p.its.sort((a, b) => natCmp(a.local, b.local)).map(i => `<tr data-k="${esc(i.k)}"><td><b>${esc(i.local)}</b></td><td>${esc(nomeEqs(i.eqs)) || '—'}</td>${ve ? `<td class="num mono">${fN(i.est)}</td>` : ''}<td class="num mono">${fN(i.q)}</td>${ve ? `<td class="num mono ${i.dif < 0 ? 'neg' : i.dif > 0 ? 'pos' : ''}">${i.dif == null ? '—' : (i.dif > 0 ? '+' : '') + fN(i.dif)}</td>` : ''}<td>${stB(ve ? i.st : (i.q != null ? 'cnt' : i.st))}${i.n > 1 ? ` <span class="chip">${i.n}ª</span>` : ''}</td><td>${i.last ? esc(i.last.nome) + ' <small class="muted">' + fDT(i.last.em) + '</small>' : '—'}</td>
-      <td style="white-space:nowrap">${i.n ? `<button class="btn sm ghost" data-h title="Histórico">${ic('hist')}</button>` : ''}${pode('recontagem') && i.st === 'div' && invAberto() ? `<button class="btn sm ghost" data-r title="Solicitar recontagem">${ic('recont')}</button>` : ''}</td></tr>`).join('')}
+      <td style="white-space:nowrap">${i.n ? `<button class="btn sm ghost" data-h title="Histórico">${ic('hist')}</button>` : ''}${podeRecontar(i) ? `<button class="btn sm ghost" data-r title="Pedir recontagem">${ic('recont')}</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` });
   $$('[data-h]', m.el).forEach(b => b.onclick = () => dlgHist(compute().byKey[b.closest('tr').dataset.k]));
-  $$('[data-r]', m.el).forEach(b => b.onclick = async () => { const k = b.closest('tr').dataset.k; try { await B.update({ [`contagens/${S.invId}/${k}/rec`]: true, [`contagens/${S.invId}/${k}/recPor`]: S.nome }); b.remove(); toast('Recontagem solicitada'); } catch (e) { toast(errMsg(e), 'err'); } });
+  $$('[data-r]', m.el).forEach(b => b.onclick = () => dlgPedirRec([b.closest('tr').dataset.k], () => b.remove()));
 }
 
 /* ---------- Equipes ---------- */
