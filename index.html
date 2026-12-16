@@ -2855,6 +2855,16 @@ $('#repPdf').onclick = e => S._rep && exportar(S._rep.tipo, 'pdf', S._rep.o, e.c
 $('#repXls').onclick = e => S._rep && exportar(S._rep.tipo === 'ficha' ? 'ficha' : S._rep.tipo, 'xls', S._rep.o, e.currentTarget);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#rep').classList.contains('on')) $('#rep').classList.remove('on'); });
 setInterval(() => { if (S.view === 'painel' || S.view === 'painelmap') dirty(); }, 60000);
+// listas longas: ao redesenhar (marcar caixinha, filtro ou atualização em tempo real) mantém a posição da rolagem
+for (const v of ['enderecos', 'conferencia', 'itens', 'divmap']) {
+  const orig = VIEWS[v].update;
+  VIEWS[v].update = function (...a) {
+    const w = $('#view .tbl-wrap'), st = w ? w.scrollTop : 0, sl = w ? w.scrollLeft : 0, wy = window.scrollY;
+    orig.apply(this, a);
+    const w2 = $('#view .tbl-wrap'); if (w2) { w2.scrollTop = st; w2.scrollLeft = sl; }
+    if (Math.abs(window.scrollY - wy) > 2) window.scrollTo(0, wy);
+  };
+}
 </script>
 </body>
 </html>
