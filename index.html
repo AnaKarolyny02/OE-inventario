@@ -721,7 +721,7 @@ const S = {
   me: null, perfil: null, nome: '', invId: LS.get('oe_inv_atual', null),
   inv: {}, eqAll: {}, users: {}, sol: {}, perms: {}, itens: {}, cont: {}, eq: {}, ls: {},
   view: null, loc: null, online: true, theme: LS.get('oe_inv_tema', 'light'), collapsed: LS.get('oe_inv_sb', false),
-  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, dmap: { q: '', tipo: '', tr: '', grp: '' }, pmap: { eq: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
+  f: { cnt: { q: '', show: 'todos', lq: '', lshow: 'todas' }, conf: { q: '', st: 'div', loc: '', eq: '', grp: '', sort: 'local', dir: 1 }, painel: { eq: '' }, end: { q: '', st: '', grp: '', eq: '', det: true, sel: new Set() }, rec: { q: '', loc: '' }, map: { q: '', show: 'pend', lq: '', lshow: 'todas' }, dmap: { q: '', tipo: '', tr: '', grp: '' }, pmap: { eq: '' }, itn: { q: '', st: '', grp: '', un: '', modo: 'prod' } },
   loaded: { itens: false, cont: false }
 };
 document.documentElement.dataset.theme = S.theme;
@@ -1897,18 +1897,26 @@ VIEWS.recontagem = {
 };
 
 /* ---------- Excluir endereço do inventário (admin) ---------- */
-async function excluirEndereco(lk, depois) {
-  const D = compute(); const L = D.locs[lk]; if (!L) return;
-  const nCont = L.itens.filter(i => i.n).length, nMap = L.itens.filter(i => i.mp).length;
-  if (!(await confirmar(`Excluir o endereço <b>${esc(L.local)}</b> deste ${modoMap() ? 'mapeamento' : 'inventário'}?<br><br>
-    Saem <b>${L.tot} item(ns)</b>${nCont ? `, <b>${nCont} contagem(ns)</b> e recontagens` : ''}${nMap ? `, <b>${nMap} marcação(ões) de mapeamento</b>` : ''}. O endereço também sai das equipes, e painel, acuracidade e relatórios são recalculados.<br><br>
-    <span class="muted">Se o endereço vier de novo na próxima atualização da base, os itens dele voltam (sem as contagens antigas).</span>`, { ok: 'Excluir endereço', perigo: true, digitar: 'EXCLUIR', titulo: 'Excluir endereço' }))) return;
-  const id = S.invId, u = {};
-  for (const i of L.itens) { u[`itens/${id}/${i.k}`] = null; u[`contagens/${id}/${i.k}`] = null; u[`mapeamento/${id}/${i.k}`] = null; }
-  u[`locStatus/${id}/${lk}`] = null;
-  for (const [eid, e] of Object.entries(S.eq || {})) if (e.locais && e.locais[lk]) u[`equipes/${id}/${eid}/locais/${lk}`] = null;
-  try { await B.update(u); toast(`Endereço ${L.local} excluído`); if (S.loc === lk) S.loc = null; if (S.mloc === lk) S.mloc = null; depois && depois(); }
-  catch (e) { toast(errMsg(e), 'err'); }
+async function excluirEndereco(lk, depois) { return excluirEnderecos([lk], depois); }
+async function excluirEnderecos(lks, depois) {
+  const D = compute(); const Ls = lks.map(lk => D.locs[lk]).filter(Boolean); if (!Ls.length) return;
+  const its = Ls.flatMap(L => L.itens); const nCont = its.filter(i => i.n).length, nMap = its.filter(i => i.mp).length;
+  const nomes = Ls.length === 1 ? `o endereço <b>${esc(Ls[0].local)}</b>` : `<b>${Ls.length} endereços</b> (${Ls.slice(0, 8).map(L => esc(L.local)).join(', ')}${Ls.length > 8 ? '…' : ''})`;
+  if (!(await confirmar(`Excluir ${nomes} deste ${modoMap() ? 'mapeamento' : 'inventário'}?<br><br>
+    Saem <b>${its.length} item(ns)</b>${nCont ? `, <b>${nCont} contagem(ns)</b> e recontagens` : ''}${nMap ? `, <b>${nMap} marcação(ões) de mapeamento</b>` : ''}. ${Ls.length === 1 ? 'O endereço também sai' : 'Os endereços também saem'} das equipes, e painel, acuracidade e relatórios são recalculados.<br><br>
+    <span class="muted">Se vierem de novo na próxima atualização da base, os itens voltam (sem as contagens antigas).</span>`, { ok: Ls.length === 1 ? 'Excluir endereço' : `Excluir ${Ls.length} endereços`, perigo: true, digitar: 'EXCLUIR', titulo: Ls.length === 1 ? 'Excluir endereço' : 'Excluir endereços' }))) return;
+  const id = S.invId; let u = {}, n = 0;
+  const flush = async () => { if (Object.keys(u).length) await B.update(u); u = {}; };
+  try {
+    for (const L of Ls) {
+      for (const i of L.itens) { u[`itens/${id}/${i.k}`] = null; u[`contagens/${id}/${i.k}`] = null; u[`mapeamento/${id}/${i.k}`] = null; if (++n % 300 === 0) await flush(); }
+      u[`locStatus/${id}/${L.lk}`] = null;
+      for (const [eid, e] of Object.entries(S.eq || {})) if (e.locais && e.locais[L.lk]) u[`equipes/${id}/${eid}/locais/${L.lk}`] = null;
+      if (S.loc === L.lk) S.loc = null; if (S.mloc === L.lk) S.mloc = null;
+    }
+    await flush();
+    toast(Ls.length === 1 ? `Endereço ${Ls[0].local} excluído` : `${Ls.length} endereços excluídos`); depois && depois();
+  } catch (e) { toast(errMsg(e), 'err'); }
 }
 
 /* ---------- Endereços ---------- */
@@ -1975,15 +1983,22 @@ VIEWS.enderecos = {
     const podeEq = pode('equipes') && Object.keys(S.eq).length;
     const eqOpts = sel => `<option value="">— sem equipe —</option>` + Object.entries(S.eq).sort((a, c) => natCmp(a[1].nome, c[1].nome)).map(([id, e]) => `<option value="${id}" ${sel === id ? 'selected' : ''}>${esc(e.nome)}</option>`).join('');
     const stC = { nao: 'st-pend', and: 'st-rec', fin: 'st-ok' };
-    b.innerHTML = ls.length ? `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr><th>Endereço</th><th>Cód. local</th><th>Equipe</th><th class="num">Itens</th><th style="min-width:150px">Progresso</th><th class="num">Diverg.</th><th>Situação</th><th>Última contagem</th><th></th></tr></thead><tbody>
+    const pe = pode('excluir'); const sel = f.sel; for (const k of [...sel]) if (!D.locs[k]) sel.delete(k);
+    const todosSel = ls.length && ls.every(l => sel.has(l.lk));
+    b.innerHTML = (pe && sel.size ? `<div class="row" style="padding:10px 14px;background:var(--r3);border-bottom:1px solid var(--line)"><b class="grow" style="color:var(--r)">${sel.size} endereço(s) selecionado(s)</b><button class="btn sm ghost" id="eSelLimpa">Limpar seleção</button><button class="btn sm dan" id="eSelExc">${ic('lixo')} Excluir selecionados</button></div>` : '') +
+    (ls.length ? `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr>${pe ? `<th style="width:34px"><input type="checkbox" id="eSelAll" title="Selecionar todos os endereços do filtro" ${todosSel ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--r)"></th>` : ''}<th>Endereço</th><th>Cód. local</th><th>Equipe</th><th class="num">Itens</th><th style="min-width:150px">Progresso</th><th class="num">Diverg.</th><th>Situação</th><th>Última contagem</th><th></th></tr></thead><tbody>
       ${ls.map(l => { const ult = l.itens.reduce((a, i) => i.last && (!a || i.last.em > a.em) ? i.last : a, null);
-        return `<tr data-lk="${esc(l.lk)}"><td><b>${esc(l.local)}</b><br><small class="muted">${esc(l.grp)}</small></td><td class="mono">${esc(l.codLocal || '')}</td>
+        return `<tr data-lk="${esc(l.lk)}" ${sel.has(l.lk) ? 'style="background:var(--r3)"' : ''}>${pe ? `<td><input type="checkbox" class="eSel" ${sel.has(l.lk) ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--r)"></td>` : ''}<td><b>${esc(l.local)}</b><br><small class="muted">${esc(l.grp)}</small></td><td class="mono">${esc(l.codLocal || '')}</td>
         <td>${podeEq ? `<select class="inp eqsel" style="padding:5px 8px;font-size:13px;min-width:140px" ${l.eqs.length > 1 ? 'title="Endereço em mais de uma equipe"' : ''}>${eqOpts(l.eqs[0] || '')}</select>${l.eqs.length > 1 ? `<small class="muted">+${l.eqs.length - 1} equipe(s)</small>` : ''}` : (nomeEqs(l.eqs) || '<span class="muted">—</span>')}</td>
         <td class="num mono">${l.tot}</td><td><div class="row" style="gap:8px;flex-wrap:nowrap"><div class="bar grow"><i style="width:${l.pct * 100}%;${l.done ? 'background:var(--ok)' : ''}"></i></div><b class="mono" style="font-size:12.5px;min-width:64px;text-align:right">${l.cnt}/${l.tot}</b></div></td>
         <td class="num mono ${l.div ? 'neg' : ''}">${verEst() ? l.div : '—'}</td><td><span class="st ${stC[sitDe(l)]}">${SIT[sitDe(l)]}</span>${l.rec ? ` <span class="st st-rec">${l.rec} recontar</span>` : ''}</td>
         <td>${ult ? esc(ult.nome) + '<br><small class="muted">' + fDT(ult.em) + '</small>' : '<span class="muted">—</span>'}</td>
         <td style="white-space:nowrap"><button class="btn sm ghost" data-ver title="Ver itens">${ic('olho')}</button>${pode('contar') ? `<button class="btn sm ghost" data-cnt title="Ir para contagem">${ic('contagem')}</button>` : ''}${pode('excluir') ? `<button class="btn sm ghost" data-exc title="Excluir endereço do inventário" style="color:var(--r)">${ic('lixo')}</button>` : ''}</td></tr>`; }).join('')}
-      </tbody></table></div>` : `<div class="empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`;
+      </tbody></table></div>` : `<div class="empty">${ic('pin')}<div>Nenhum endereço neste filtro.</div></div>`);
+    $$('.eSel', b).forEach(x => x.onchange = () => { const lk = x.closest('tr').dataset.lk; x.checked ? sel.add(lk) : sel.delete(lk); this.update(); });
+    const sa = $('#eSelAll'); if (sa) sa.onchange = () => { ls.forEach(l => sa.checked ? sel.add(l.lk) : sel.delete(l.lk)); this.update(); };
+    const sl = $('#eSelLimpa'); if (sl) sl.onclick = () => { sel.clear(); this.update(); };
+    const sx = $('#eSelExc'); if (sx) sx.onclick = () => excluirEnderecos([...sel], () => { sel.clear(); this.update(); });
     $$('[data-ver]', b).forEach(x => x.onclick = () => dlgLocacao(x.closest('tr').dataset.lk));
     $$('[data-exc]', b).forEach(x => x.onclick = () => excluirEndereco(x.closest('tr').dataset.lk));
     $$('[data-cnt]', b).forEach(x => x.onclick = () => { const lk = x.closest('tr').dataset.lk; go('contagem'); VIEWS.contagem.abrir(lk); });
