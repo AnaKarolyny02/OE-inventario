@@ -297,7 +297,7 @@ body:has(.prox-bar) .calc-fab{bottom:200px}
 .drop{border:2px dashed var(--line2);border-radius:14px;padding:30px;text-align:center;cursor:pointer;transition:.2s;background:var(--panel2)}
 .drop:hover,.drop.over{border-color:var(--g);background:var(--g3)}
 .drop .ic{width:40px;height:40px;color:var(--g);stroke-width:1.6}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
 .mode{border:2px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;display:flex;gap:10px}
 .mode input{accent-color:var(--g);margin-top:3px}
 .mode.on{border-color:var(--g);background:var(--g3)}
@@ -969,7 +969,6 @@ const NAV = [
   { id: 'relatorios', t: 'Relatórios', ic: 'relatorios', ok: () => pode('relatorios') && !modoMap() },
   { id: 'relmap', t: 'Relatórios', ic: 'relatorios', ok: () => pode('mapExportar') && modoMap() },
   { id: 'base', t: 'Inventários e Base', ic: 'base', ok: () => pode('importar') || pode('exportar') },
-  { id: 'atualqtd', t: 'Atualizar quantidades', ic: 'recont', ok: () => pode('importar') },
   { id: 'usuarios', t: 'Usuários', ic: 'usuarios', ok: () => pode('usuarios') },
   { id: 'permissoes', t: 'Permissões', ic: 'perm', ok: () => pode('permissoes') }
 ];
@@ -1980,10 +1979,10 @@ VIEWS.atualqtd = {
   draw() {
     const el = this.el; if (!invAtual()) return semInventario(el);
     const p = this.p;
-    el.innerHTML = `<div class="card" style="max-width:1100px">
-      <h3>${ic('recont')} Atualizar quantidades <small>em: ${esc(invAtual().nome)}</small></h3>
-      <p class="muted" style="margin-top:0">Use quando só o <b>estoque do sistema</b> mudou (ex.: entrou ou saiu material durante o inventário). Atualiza <b>apenas a quantidade</b> dos itens que <b>já estão</b> neste ${modoMap() ? 'mapeamento' : 'inventário'}: <b>não inclui</b> itens novos, <b>não remove</b> nenhum item e <b>mantém todas as contagens</b> (a divergência é recalculada com a quantidade nova).</p>
-      <div class="drop" id="aqDrop"><div>${ic('upload')}</div><b>Arraste a planilha do Sankhya aqui ou clique para escolher</b><div class="muted" style="font-size:13px;margin-top:4px">Mesmo formato da importação: Cód. Produto, Produto, Controle, Estoque, Cód. Local / Local</div><input type="file" id="aqF" accept=".xls,.xlsx,.csv" hidden></div>
+    el.innerHTML = `${this.emb ? '<div>' : '<div class="card" style="max-width:1100px">'}
+      ${this.emb ? '' : `<h3>${ic('recont')} Atualizar quantidades <small>em: ${esc(invAtual().nome)}</small></h3>`}
+      ${this.emb ? '' : `      <p class="muted" style="margin-top:0">Use quando só o <b>estoque do sistema</b> mudou (ex.: entrou ou saiu material durante o inventário). Atualiza <b>apenas a quantidade</b> dos itens que <b>já estão</b> neste ${modoMap() ? 'mapeamento' : 'inventário'}: <b>não inclui</b> itens novos, <b>não remove</b> nenhum item e <b>mantém todas as contagens</b> (a divergência é recalculada com a quantidade nova).</p>
+      <div class="drop" id="aqDrop"><div>${ic('upload')}</div><b>Arraste a planilha do Sankhya aqui ou clique para escolher</b><div class="muted" style="font-size:13px;margin-top:4px">Mesmo formato da importação: Cód. Produto, Produto, Controle, Estoque, Cód. Local / Local</div><input type="file" id="aqF" accept=".xls,.xlsx,.csv" hidden></div>`}
       ${p ? `<div style="margin-top:14px">
         <div class="row"><b class="grow">${ic('relatorios')} ${esc(p.arquivo)}</b><span class="muted">${p.total} linhas no arquivo</span></div>
         <div class="pv"><div><small>Quantidade alterada</small><b style="color:var(--info)">${p.mud.length}</b></div><div><small>Sem alteração</small><b>${p.iguais}</b></div><div><small>No arquivo mas fora do inventário (ignorados)</small><b class="muted">${p.ignorados}</b></div><div><small>No inventário mas fora do arquivo (mantidos)</small><b class="muted">${p.faltando}</b></div></div>
@@ -1995,9 +1994,9 @@ VIEWS.atualqtd = {
       </div>` : ''}
     </div>`;
     const dr = $('#aqDrop', el), fi = $('#aqF', el);
-    dr.onclick = () => fi.click(); fi.onchange = e => e.target.files[0] && this.ler(e.target.files[0]);
-    dr.ondragover = e => { e.preventDefault(); dr.classList.add('over'); }; dr.ondragleave = () => dr.classList.remove('over');
-    dr.ondrop = e => { e.preventDefault(); dr.classList.remove('over'); e.dataTransfer.files[0] && this.ler(e.dataTransfer.files[0]); };
+    if (dr) { dr.onclick = () => fi.click(); fi.onchange = e => e.target.files[0] && this.ler(e.target.files[0]);
+      dr.ondragover = e => { e.preventDefault(); dr.classList.add('over'); }; dr.ondragleave = () => dr.classList.remove('over');
+      dr.ondrop = e => { e.preventDefault(); dr.classList.remove('over'); e.dataTransfer.files[0] && this.ler(e.dataTransfer.files[0]); }; }
     const ok = $('#aqOk', el); if (ok) ok.onclick = () => this.aplicar();
     const cc = $('#aqCanc', el); if (cc) cc.onclick = () => { this.p = null; this.draw(); };
   },
@@ -2411,10 +2410,12 @@ VIEWS.base = {
       ${!invAtual() ? `<p class="muted">Crie um inventário antes de importar.</p>` : `
       <div class="drop" id="drop"><div>${ic('upload')}</div><b>Arraste a planilha aqui ou clique para escolher</b><div class="muted" style="font-size:13px;margin-top:4px">.xls / .xlsx / .csv — colunas: Cód. Produto, Produto, Unidade, Controle, Estoque, Cód. Local, Local (Referência opcional)</div><input type="file" id="fImp" accept=".xls,.xlsx,.csv" hidden></div>
       <div class="modes">
-        <label class="mode ${modo === 'mesclar' ? 'on' : ''}"><input type="radio" name="imod" value="mesclar" ${modo === 'mesclar' ? 'checked' : ''}><span><b>Atualizar (mesclar)</b><small>Inclui itens novos, atualiza o estoque dos que já existem (mantendo ${modoMap() ? 'as marcações' : 'as contagens'}) e <b>remove os itens que não vierem no arquivo</b>, com ${modoMap() ? 'a marcação' : 'a contagem'} deles.</small></span></label>
-        <label class="mode dz ${modo === 'substituir' ? 'on' : ''}"><input type="radio" name="imod" value="substituir" ${modo === 'substituir' ? 'checked' : ''}><span><b>Substituir tudo</b><small>Apaga a base, <b>${modoMap() ? 'todas as marcações de mapeamento' : 'todas as contagens'}</b> ${modoMap() ? '' : 'e status das locações '}e carrega o arquivo do zero.</small></span></label>
+        <label class="mode ${modo === 'mesclar' ? 'on' : ''}"><input type="radio" name="imod" value="mesclar" ${modo === 'mesclar' ? 'checked' : ''}><span><b>Atualizar (mesclar)</b><small>Inclui itens novos, atualiza o estoque dos que já existem e <b>remove os que não vierem no arquivo</b>.</small></span></label>
+        <label class="mode dz ${modo === 'substituir' ? 'on' : ''}"><input type="radio" name="imod" value="substituir" ${modo === 'substituir' ? 'checked' : ''}><span><b>Substituir tudo</b><small>Apaga a base e <b>${modoMap() ? 'todas as marcações' : 'todas as contagens'}</b> e carrega o arquivo do zero.</small></span></label>
+        <label class="mode ${modo === 'quantidades' ? 'on' : ''}"><input type="radio" name="imod" value="quantidades" ${modo === 'quantidades' ? 'checked' : ''}><span><b>Só quantidades</b><small>Atualiza <b>só o estoque</b> dos itens que já estão ${modoMap() ? 'no mapeamento' : 'no inventário'}. Não inclui nem remove nada.</small></span></label>
       </div>
-      ${p ? `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
+      ${modo === 'quantidades' ? '<div id="aqBox"></div>' : ''}
+      ${p && modo !== 'quantidades' ? `<div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
         <div class="row"><b class="grow">${ic('relatorios')} ${esc(p.arquivo)}</b><span class="muted">${p.rows.length} linhas · ${new Set(p.rows.map(r => r.lk)).size} locações</span></div>
         <div class="muted" style="font-size:12.5px;margin-top:4px">Colunas reconhecidas: ${Object.entries(p.map).filter(([, v]) => v >= 0).map(([k]) => `<span class="chip">${k}</span>`).join(' ')}${p.map.ref < 0 ? ' · <b>Referência extraída da descrição ("REF. …")</b>' : ''}</div>
         ${modo === 'mesclar' ? `<div class="pv"><div><small>Novos itens</small><b style="color:var(--g)">${p.diff.novos}</b></div><div><small>Estoque alterado</small><b style="color:var(--info)">${p.diff.qtd}</b></div><div><small>Sem alteração</small><b>${p.diff.iguais}</b></div><div><small>Serão removidos</small><b style="color:${p.diff.ausentes ? 'var(--r)' : 'inherit'}">${p.diff.ausentes}</b></div></div>
@@ -2424,9 +2425,12 @@ VIEWS.base = {
       </div>` : ''}`}`;
     if (!invAtual()) return;
     const drop = $('#drop'), fi = $('#fImp');
-    drop.onclick = () => fi.click(); fi.onchange = e => e.target.files[0] && this.ler(e.target.files[0]);
+    const AQ = VIEWS.atualqtd;
+    if (modo === 'quantidades') { AQ.emb = true; AQ.el = $('#aqBox'); AQ.draw(); }
+    const lerArq = f => modo === 'quantidades' ? AQ.ler(f) : this.ler(f);
+    drop.onclick = () => fi.click(); fi.onchange = e => { e.target.files[0] && lerArq(e.target.files[0]); fi.value = ''; };
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); }; drop.ondragleave = () => drop.classList.remove('over');
-    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && this.ler(e.dataTransfer.files[0]); };
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && lerArq(e.dataTransfer.files[0]); };
     $$('input[name=imod]', c).forEach(r => r.onchange = () => { this.modo = r.value; this.drawImport(); });
     const ap = $('#bAplicar'); if (ap) ap.onclick = () => this.aplicar();
     const cc = $('#bCancImp'); if (cc) cc.onclick = () => { this.parsed = null; this.drawImport(); };
