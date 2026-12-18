@@ -969,6 +969,7 @@ const NAV = [
   { id: 'relatorios', t: 'Relatórios', ic: 'relatorios', ok: () => pode('relatorios') && !modoMap() },
   { id: 'relmap', t: 'Relatórios', ic: 'relatorios', ok: () => pode('mapExportar') && modoMap() },
   { id: 'base', t: 'Inventários e Base', ic: 'base', ok: () => pode('importar') || pode('exportar') },
+  { id: 'atualqtd', t: 'Atualizar quantidades', ic: 'recont', ok: () => pode('importar') },
   { id: 'usuarios', t: 'Usuários', ic: 'usuarios', ok: () => pode('usuarios') },
   { id: 'permissoes', t: 'Permissões', ic: 'perm', ok: () => pode('permissoes') }
 ];
@@ -1919,6 +1920,113 @@ async function excluirEnderecos(lks, depois) {
   } catch (e) { toast(errMsg(e), 'err'); }
 }
 
+/* ---------- Migrar endereços não contados para outro inventário ---------- */
+const semContagem = L => !L.itens.some(i => i.n || i.mp); // nenhum item contado/mapeado
+async function dlgMigrar(lks, depois) {
+  const D = compute(); const todos = lks.map(lk => D.locs[lk]).filter(Boolean);
+  const Ls = todos.filter(semContagem), pulados = todos.length - Ls.length;
+  if (!Ls.length) return toast('Nenhum endereço sem contagem na seleção', 'info');
+  const tp = tipoInv(S.invId);
+  const destinos = Object.keys(S.inv).filter(i => i !== S.invId && S.inv[i].status !== 'encerrado' && tipoInv(i) === tp).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
+  const nIt = Ls.reduce((s, L) => s + L.tot, 0);
+  const eqsAqui = [...new Set(Ls.flatMap(L => L.eqs))].map(id => S.eq[id] && S.eq[id].nome).filter(Boolean);
+  const m = modal({ title: `${ic('prox')} Migrar endereços não contados`, body: `
+    <p style="margin-top:0"><b>${Ls.length} endereço(s)</b> sem nenhuma contagem (${nIt} itens) vão para outro ${tp === 'mapeamento' ? 'mapeamento' : 'inventário'}: <span class="muted">${Ls.slice(0, 10).map(L => esc(L.local)).join(', ')}${Ls.length > 10 ? '…' : ''}</span></p>
+    ${pulados ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${pulados} endereço(s) da seleção já têm contagem e ficam aqui.</p>` : ''}
+    <div class="fld"><label class="lbl">Destino</label><select class="inp" id="mgDest">${destinos.map(i => `<option value="${i}">${esc(S.inv[i].nome)}</option>`).join('')}<option value="__novo">+ Criar ${tp === 'mapeamento' ? 'novo mapeamento' : 'novo inventário'}…</option></select></div>
+    <div class="fld" id="mgNovoBox" style="${destinos.length ? 'display:none' : ''}"><label class="lbl">Nome do novo ${tp === 'mapeamento' ? 'mapeamento' : 'inventário'}</label><input class="inp" id="mgNome" value="${esc((invAtual().nome || '') + ' - Pendentes')}"></div>
+    <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="mgEq" checked> Levar as equipes desses endereços${eqsAqui.length ? ` <span class="muted">(${eqsAqui.map(esc).join(', ')})</span>` : ''}</label>
+    <label class="chk"><input type="checkbox" id="mgMover" checked> Tirar estes endereços deste ${tp === 'mapeamento' ? 'mapeamento' : 'inventário'} (mover)</label>
+    <p class="muted" style="font-size:12.5px;margin:10px 0 0">Vão os itens com código, descrição, referência, UN, controle e quantidade do sistema. Se o destino já tiver algum desses itens, os dados são atualizados e as contagens de lá são mantidas.</p>`,
+    foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('prox')} Migrar ${Ls.length} endereço(s)</button>` });
+  const sd = $('#mgDest', m.el); if (!destinos.length) sd.value = '__novo';
+  sd.onchange = () => { $('#mgNovoBox', m.el).style.display = sd.value === '__novo' ? '' : 'none'; };
+  $('[data-c]', m.el).onclick = m.close;
+  $('[data-s]', m.el).onclick = async () => {
+    const bt = $('[data-s]', m.el); bt.disabled = true; bt.textContent = 'Migrando…';
+    try {
+      let dest = sd.value, nomeDest;
+      if (dest === '__novo') { nomeDest = $('#mgNome', m.el).value.trim(); if (!nomeDest) { bt.disabled = false; return toast('Dê um nome ao destino', 'err'); }
+        dest = B.push('inventarios'); await B.set('inventarios/' + dest, { nome: nomeDest, tipo: tp, status: 'aberto', criadoEm: B.TS(), criadoPor: S.nome, origem: S.invId }); }
+      else nomeDest = S.inv[dest].nome;
+      const levaEq = $('#mgEq', m.el).checked, mover = $('#mgMover', m.el).checked;
+      const agora = Date.now(); let u = {}, n = 0; const flush = async () => { if (Object.keys(u).length) await B.update(u); u = {}; };
+      for (const L of Ls) for (const i of L.itens) {
+        const { k, q, st, dif, n: _n, last, rec, rounds, eqs, auto, qAnt, mp, mpU, ...base } = i; // só os dados do item
+        u[`itens/${dest}/${k}`] = { ...base, migradoDe: S.invId, migradoEm: agora };
+        if (mover) { u[`itens/${S.invId}/${k}`] = null; u[`contagens/${S.invId}/${k}`] = null; u[`mapeamento/${S.invId}/${k}`] = null; }
+        if (++n % 300 === 0) await flush();
+      }
+      if (levaEq) { // equipes: usa a equipe de mesmo nome no destino ou cria uma igual
+        const eqDest = (await B.get('equipes/' + dest)) || {};
+        for (const L of Ls) for (const eid of L.eqs) { const e = S.eq[eid]; if (!e) continue;
+          let did = Object.keys(eqDest).find(x => eqDest[x].nome === e.nome);
+          if (!did) { did = B.push('x'); eqDest[did] = { nome: e.nome, cor: e.cor || null, supervisor: e.supervisor || null, membros: e.membros || {}, locais: {} }; u[`equipes/${dest}/${did}`] = { ...eqDest[did], atualizadoEm: B.TS(), atualizadoPor: S.nome }; await flush(); }
+          u[`equipes/${dest}/${did}/locais/${L.lk}`] = true; }
+      }
+      if (mover) for (const L of Ls) { u[`locStatus/${S.invId}/${L.lk}`] = null; for (const [eid, e] of Object.entries(S.eq || {})) if (e.locais && e.locais[L.lk]) u[`equipes/${S.invId}/${eid}/locais/${L.lk}`] = null; }
+      const log = { em: agora, por: S.nome, de: S.invId, deNome: invAtual().nome, para: dest, paraNome: nomeDest, enderecos: Ls.length, itens: nIt, mover };
+      u[`inventarios/${dest}/migracoes/${B.push('x')}`] = log; u[`inventarios/${S.invId}/migracoes/${B.push('x')}`] = log;
+      await flush();
+      m.close(); toast(`${Ls.length} endereço(s) ${mover ? 'movidos' : 'copiados'} para ${nomeDest}`, 'ok', 5000); depois && depois();
+    } catch (e) { console.error(e); toast(errMsg(e), 'err', 6000); bt.disabled = false; bt.textContent = 'Migrar'; }
+  };
+}
+
+/* ---------- Atualizar quantidades (só itens que já estão no inventário) ---------- */
+VIEWS.atualqtd = {
+  mount(el) { this.p = null; this.el = el; this.draw(); },
+  update() { if (!this.p) this.draw(); },
+  draw() {
+    const el = this.el; if (!invAtual()) return semInventario(el);
+    const p = this.p;
+    el.innerHTML = `<div class="card" style="max-width:1100px">
+      <h3>${ic('recont')} Atualizar quantidades <small>em: ${esc(invAtual().nome)}</small></h3>
+      <p class="muted" style="margin-top:0">Use quando só o <b>estoque do sistema</b> mudou (ex.: entrou ou saiu material durante o inventário). Atualiza <b>apenas a quantidade</b> dos itens que <b>já estão</b> neste ${modoMap() ? 'mapeamento' : 'inventário'}: <b>não inclui</b> itens novos, <b>não remove</b> nenhum item e <b>mantém todas as contagens</b> (a divergência é recalculada com a quantidade nova).</p>
+      <div class="drop" id="aqDrop"><div>${ic('upload')}</div><b>Arraste a planilha do Sankhya aqui ou clique para escolher</b><div class="muted" style="font-size:13px;margin-top:4px">Mesmo formato da importação: Cód. Produto, Produto, Controle, Estoque, Cód. Local / Local</div><input type="file" id="aqF" accept=".xls,.xlsx,.csv" hidden></div>
+      ${p ? `<div style="margin-top:14px">
+        <div class="row"><b class="grow">${ic('relatorios')} ${esc(p.arquivo)}</b><span class="muted">${p.total} linhas no arquivo</span></div>
+        <div class="pv"><div><small>Quantidade alterada</small><b style="color:var(--info)">${p.mud.length}</b></div><div><small>Sem alteração</small><b>${p.iguais}</b></div><div><small>No arquivo mas fora do inventário (ignorados)</small><b class="muted">${p.ignorados}</b></div><div><small>No inventário mas fora do arquivo (mantidos)</small><b class="muted">${p.faltando}</b></div></div>
+        ${p.mud.length ? `${p.contados ? `<p style="color:var(--rec);font-weight:600;font-size:13px;margin:0 0 8px">${p.contados} item(ns) alterado(s) já foram contados — a divergência deles será recalculada com a quantidade nova.</p>` : ''}
+        <div class="tbl-wrap" style="max-height:46vh"><table class="tbl"><thead><tr><th>Endereço</th><th>Código</th><th>Descrição</th><th>Controle</th><th class="num">Estoque atual</th><th class="num">Novo estoque</th><th class="num">Variação</th>${modoMap() ? '' : '<th>Contagem</th>'}</tr></thead><tbody>
+          ${p.mud.slice(0, 500).map(x => `<tr><td><b>${esc(x.i.local)}</b></td><td class="mono"><b>${esc(x.i.cod)}</b></td><td>${esc(x.i.desc)}</td><td>${esc(x.i.ctrl || '—')}</td><td class="num mono">${fN(x.i.est)}</td><td class="num mono"><b>${fN(x.novo)}</b></td><td class="num mono ${x.novo - x.i.est < 0 ? 'neg' : 'pos'}">${x.novo - x.i.est > 0 ? '+' : ''}${fN(x.novo - x.i.est)}</td>${modoMap() ? '' : `<td>${x.i.q != null ? `${fN(x.i.q)} · ${Math.abs(x.i.q - x.novo) < 1e-9 ? '<span class="st st-ok">passa a bater</span>' : Math.abs(x.i.q - x.i.est) < 1e-9 ? '<span class="st st-div">passa a divergir</span>' : '<span class="st st-div">continua divergente</span>'}` : '<span class="muted">não contado</span>'}</td>`}</tr>`).join('')}
+        </tbody></table></div>${p.mud.length > 500 ? `<div class="muted" style="font-size:12.5px;margin-top:6px">Mostrando 500 de ${p.mud.length}.</div>` : ''}
+        <div class="row" style="margin-top:12px"><button class="btn pri" id="aqOk">${ic('ok')} Atualizar ${p.mud.length} quantidade(s)</button><button class="btn ghost" id="aqCanc">Cancelar</button></div>` : `<div class="row" style="margin-top:6px"><span class="muted grow">Nenhuma quantidade diferente para atualizar.</span><button class="btn ghost" id="aqCanc">Fechar</button></div>`}
+      </div>` : ''}
+    </div>`;
+    const dr = $('#aqDrop', el), fi = $('#aqF', el);
+    dr.onclick = () => fi.click(); fi.onchange = e => e.target.files[0] && this.ler(e.target.files[0]);
+    dr.ondragover = e => { e.preventDefault(); dr.classList.add('over'); }; dr.ondragleave = () => dr.classList.remove('over');
+    dr.ondrop = e => { e.preventDefault(); dr.classList.remove('over'); e.dataTransfer.files[0] && this.ler(e.dataTransfer.files[0]); };
+    const ok = $('#aqOk', el); if (ok) ok.onclick = () => this.aplicar();
+    const cc = $('#aqCanc', el); if (cc) cc.onclick = () => { this.p = null; this.draw(); };
+  },
+  async ler(file) {
+    try {
+      const { rows } = await lerPlanilha(file); const D = compute();
+      const mud = [], vistos = new Set(); let iguais = 0, ignorados = 0;
+      for (const r of rows) { const i = D.byKey[r.k]; if (!i || i.extra) { ignorados++; continue; } vistos.add(r.k);
+        if (Math.abs((i.est || 0) - r.est) > 1e-9) mud.push({ i, novo: r.est }); else iguais++; }
+      mud.sort((a, b) => ordLoc(a.i, b.i));
+      const faltando = D.items.filter(i => !i.extra && !vistos.has(i.k)).length;
+      this.p = { arquivo: file.name, total: rows.length, mud, iguais, ignorados, faltando, contados: mud.filter(x => x.i.q != null).length };
+      this.draw();
+    } catch (e) { console.error(e); toast(e.message || 'Não foi possível ler a planilha', 'err', 6000); }
+  },
+  async aplicar() {
+    const p = this.p; if (!p || !p.mud.length) return; const id = S.invId, agora = Date.now();
+    const bt = $('#aqOk'); bt.disabled = true; bt.textContent = 'Gravando…';
+    try {
+      let u = {}, n = 0;
+      for (const x of p.mud) { const b = `itens/${id}/${x.i.k}`; u[b + '/est'] = x.novo; u[b + '/estAnterior'] = x.i.est; u[b + '/atualizadoEm'] = agora; if (++n % 300 === 0) { await B.update(u); u = {}; } }
+      const info = { em: agora, arquivo: p.arquivo, modo: 'quantidades', novos: 0, atualizados: p.mud.length, iguais: p.iguais, removidos: 0, total: p.total, por: S.nome };
+      u[`inventarios/${id}/ultimaImportacao`] = info; u[`inventarios/${id}/importacoes/${B.push('x')}`] = info;
+      await B.update(u);
+      toast(`${p.mud.length} quantidade(s) atualizada(s) — contagens mantidas`, 'ok', 5000); this.p = null; this.draw();
+    } catch (e) { console.error(e); toast(errMsg(e), 'err', 6000); bt.disabled = false; }
+  }
+};
+
 /* ---------- Endereços ---------- */
 const verEst = () => S.perfil !== 'contador' || pode('verEstoque');
 const SIT = { nao: 'Não iniciado', and: 'Em andamento', fin: 'Finalizado' };
@@ -1948,6 +2056,7 @@ VIEWS.enderecos = {
         <select class="inp" id="eSt" style="width:auto"><option value="">Todas as situações</option>${Object.entries(SIT).map(([k, t]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${t}</option>`).join('')}<option value="div" ${f.st === 'div' ? 'selected' : ''}>Com divergência</option><option value="semeq" ${f.st === 'semeq' ? 'selected' : ''}>Sem equipe</option></select>
         <select class="inp" id="eGrp" style="width:auto"></select><select class="inp" id="eEq" style="width:auto"></select>
         <label class="chk" title="Inclui, abaixo do resumo, os itens de cada endereço (código, descrição, referência, UN, controle, quantidades)"><input type="checkbox" id="eDet" ${f.det ? 'checked' : ''}> Detalhar itens</label>
+        ${pode('importar') ? `<button class="btn" id="eMig" title="Leva os endereços sem nenhuma contagem (do filtro atual) para outro inventário">${ic('prox')} Migrar não contados</button>` : ''}
         ${pode('relatorios') ? `<button class="btn" id="eP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="eX">${ic('download')} Excel</button>` : ''}
       </div></div><div class="kpis" id="eK"></div><div class="card" style="padding:0" id="eB"></div>`;
     $('#eq_').oninput = e => { f.q = e.target.value; this.update(); };
@@ -1956,6 +2065,7 @@ VIEWS.enderecos = {
     $('#eEq').onchange = e => { f.eq = e.target.value; this.update(); };
     const desc = () => [f.st && ($('#eSt').selectedOptions[0] || {}).text, f.grp && 'Grupo ' + f.grp, f.eq && 'Equipe ' + (S.eq[f.eq] || {}).nome, f.q && 'Busca "' + f.q + '"'].filter(Boolean).join(', ');
     $('#eDet').onchange = e => { f.det = e.target.checked; };
+    const mg = $('#eMig'); if (mg) mg.onclick = () => { const ls = this.lista().filter(semContagem); if (!ls.length) return toast('Nenhum endereço sem contagem no filtro', 'info'); dlgMigrar(ls.map(l => l.lk), () => this.update()); };
     const p = $('#eP'); if (p) p.onclick = () => exportar(specEnderecos(this.lista(), desc(), f.det), 'pdf', null, p);
     const x = $('#eX'); if (x) x.onclick = () => exportar(specEnderecos(this.lista(), desc(), f.det), 'xls', null, x);
     this.update();
@@ -1985,7 +2095,7 @@ VIEWS.enderecos = {
     const stC = { nao: 'st-pend', and: 'st-rec', fin: 'st-ok' };
     const pe = pode('excluir'); const sel = f.sel; for (const k of [...sel]) if (!D.locs[k]) sel.delete(k);
     const todosSel = ls.length && ls.every(l => sel.has(l.lk));
-    b.innerHTML = (pe && sel.size ? `<div class="row" style="padding:10px 14px;background:var(--r3);border-bottom:1px solid var(--line)"><b class="grow" style="color:var(--r)">${sel.size} endereço(s) selecionado(s)</b><button class="btn sm ghost" id="eSelLimpa">Limpar seleção</button><button class="btn sm dan" id="eSelExc">${ic('lixo')} Excluir selecionados</button></div>` : '') +
+    b.innerHTML = (pe && sel.size ? `<div class="row" style="padding:10px 14px;background:var(--r3);border-bottom:1px solid var(--line)"><b class="grow" style="color:var(--r)">${sel.size} endereço(s) selecionado(s)</b><button class="btn sm ghost" id="eSelLimpa">Limpar seleção</button>${pode('importar') ? `<button class="btn sm" id="eSelMig">${ic('prox')} Migrar selecionados</button>` : ''}<button class="btn sm dan" id="eSelExc">${ic('lixo')} Excluir selecionados</button></div>` : '') +
     (ls.length ? `<div class="tbl-wrap" style="border:0"><table class="tbl"><thead><tr>${pe ? `<th style="width:34px"><input type="checkbox" id="eSelAll" title="Selecionar todos os endereços do filtro" ${todosSel ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--r)"></th>` : ''}<th>Endereço</th><th>Cód. local</th><th>Equipe</th><th class="num">Itens</th><th style="min-width:150px">Progresso</th><th class="num">Diverg.</th><th>Situação</th><th>Última contagem</th><th></th></tr></thead><tbody>
       ${ls.map(l => { const ult = l.itens.reduce((a, i) => i.last && (!a || i.last.em > a.em) ? i.last : a, null);
         return `<tr data-lk="${esc(l.lk)}" ${sel.has(l.lk) ? 'style="background:var(--r3)"' : ''}>${pe ? `<td><input type="checkbox" class="eSel" ${sel.has(l.lk) ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--r)"></td>` : ''}<td><b>${esc(l.local)}</b><br><small class="muted">${esc(l.grp)}</small></td><td class="mono">${esc(l.codLocal || '')}</td>
@@ -1998,6 +2108,7 @@ VIEWS.enderecos = {
     $$('.eSel', b).forEach(x => x.onchange = () => { const lk = x.closest('tr').dataset.lk; x.checked ? sel.add(lk) : sel.delete(lk); this.update(); });
     const sa = $('#eSelAll'); if (sa) sa.onchange = () => { ls.forEach(l => sa.checked ? sel.add(l.lk) : sel.delete(l.lk)); this.update(); };
     const sl = $('#eSelLimpa'); if (sl) sl.onclick = () => { sel.clear(); this.update(); };
+    const sm = $('#eSelMig'); if (sm) sm.onclick = () => dlgMigrar([...sel], () => { sel.clear(); this.update(); });
     const sx = $('#eSelExc'); if (sx) sx.onclick = () => excluirEnderecos([...sel], () => { sel.clear(); this.update(); });
     $$('[data-ver]', b).forEach(x => x.onclick = () => dlgLocacao(x.closest('tr').dataset.lk));
     $$('[data-exc]', b).forEach(x => x.onclick = () => excluirEndereco(x.closest('tr').dataset.lk));
@@ -2278,7 +2389,7 @@ VIEWS.base = {
     l.innerHTML = ids.map(id => { const v = S.inv[id]; const at = id === S.invId; const K = at ? kpis(D.items, D.locList) : null; const imp = v.ultimaImportacao;
       return `<div style="padding:12px;border:1px solid ${at ? 'var(--g)' : 'var(--line)'};border-radius:12px;margin-bottom:10px;background:${at ? 'var(--g3)' : 'transparent'}">
         <div class="row"><b class="grow cond" style="font-size:18px">${esc(v.nome)}</b>${v.status === 'encerrado' ? '<span class="st st-div">Encerrado</span>' : '<span class="st st-ok">Aberto</span>'}</div>
-        <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Criado em ${fDT(v.criadoEm)} por ${esc(v.criadoPor || '—')}${imp ? `<br>Última importação: ${fDT(imp.em)} · ${esc(imp.arquivo)} · ${imp.modo === 'substituir' ? 'substituição' : 'mesclagem'} (${imp.novos} novos, ${imp.atualizados} atualizados${imp.removidos ? ', ' + imp.removidos + ' removidos' : ''})` : ''}${K && tipoInv(id) === 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.tot ? D.items.filter(i => i.mp).length / K.tot : 0)} mapeado</b>` : ''}${K && tipoInv(id) !== 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.prog)} contado · acuracidade ${fP(K.acItem)}</b>` : ''}</div>
+        <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Criado em ${fDT(v.criadoEm)} por ${esc(v.criadoPor || '—')}${imp ? `<br>Última importação: ${fDT(imp.em)} · ${esc(imp.arquivo)} · ${imp.modo === 'substituir' ? 'substituição' : imp.modo === 'quantidades' ? 'só quantidades' : 'mesclagem'} (${imp.novos} novos, ${imp.atualizados} atualizados${imp.removidos ? ', ' + imp.removidos + ' removidos' : ''})` : ''}${K && tipoInv(id) === 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.tot ? D.items.filter(i => i.mp).length / K.tot : 0)} mapeado</b>` : ''}${K && tipoInv(id) !== 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.prog)} contado · acuracidade ${fP(K.acItem)}</b>` : ''}</div>
         <div class="row">${!at ? `<button class="btn sm" data-sel="${id}">Selecionar</button>` : '<span class="chip">selecionado</span>'}
         ${pode('inventarios') ? `<button class="btn sm ghost" data-ren="${id}">${ic('edit')}</button><button class="btn sm ghost" data-st="${id}">${v.status === 'encerrado' ? 'Reabrir' : 'Encerrar'}</button>` : ''}
         ${pode('excluir') ? `<button class="btn sm ghost" data-del="${id}" style="color:var(--r)">${ic('lixo')}</button>` : ''}</div></div>`; }).join('') || `<div class="empty">${ic(TIPO[l.dataset.t][1])}<div>Nenhum ${l.dataset.t === 'mapeamento' ? 'mapeamento' : 'inventário'} ainda.</div></div>`;
