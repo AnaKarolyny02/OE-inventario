@@ -1937,7 +1937,7 @@ function dlgMigrarItens(its, depois) { // a partir de Itens
   if (!livres.length) return toast('Nenhum item sem contagem no filtro', 'info');
   const nL = new Set(livres.map(i => i.lk)).size, nP = new Set(livres.map(i => i.cod + '|' + (i.ctrl || ''))).size;
   migrarCore({ base: livres, titulo: 'Migrar itens não contados',
-    texto: () => `<p style="margin-top:0"><b>${livres.length} item(ns)</b> sem contagem${nP !== livres.length ? ` (${nP} produto(s), alguns em mais de um endereço)` : ''}, em ${nL} endereço(s): <span class="muted">${livres.slice(0, 8).map(i => esc(i.cod) + (i.ctrl ? ' / ' + esc(i.ctrl) : '') + ' (' + esc(curtoDe(i.local)) + ')').join(', ')}${livres.length > 8 ? '…' : ''}</span></p>
+    texto: () => `<p style="margin-top:0">${nP !== livres.length ? `<b>${nP} produto(s)</b> sem contagem. Como ${livres.length - nP > 1 ? 'alguns estão' : 'um deles está'} em mais de um endereço, são <b>${livres.length} item(ns) por endereço</b>` : `<b>${livres.length} item(ns)</b> sem contagem`}, em ${nL} endereço(s): <span class="muted">${livres.slice(0, 8).map(i => esc(i.cod) + (i.ctrl ? ' / ' + esc(i.ctrl) : '') + ' (' + esc(curtoDe(i.local)) + ')').join(', ')}${livres.length > 8 ? '…' : ''}</span></p>
       ${its.length > livres.length ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${its.length - livres.length} item(ns) do filtro já foram contados e ficam aqui.</p>` : ''}` }, depois);
 }
 async function migrarCore(o, depois) {
@@ -1955,7 +1955,7 @@ async function migrarCore(o, depois) {
     <p class="muted" style="font-size:12.5px;margin:10px 0 0">Vão os itens com código, descrição, referência, UN, controle e quantidade do sistema. Se o destino já tiver algum desses itens, os dados são atualizados e as contagens de lá são mantidas. A acuracidade e o progresso daqui são recalculados sem eles.</p>`,
     foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('prox')} Migrar</button>` });
   const bt = $('[data-s]', m.el);
-  const rot = () => { const its = sel(); bt.innerHTML = `${ic('prox')} Migrar ${its.length} item(ns)`; bt.disabled = !its.length; };
+  const rot = () => { const its = sel(); const np = new Set(its.map(i => i.cod + '|' + (i.ctrl || ''))).size; bt.innerHTML = `${ic('prox')} Migrar ${np !== its.length ? `${np} produto(s) · ${its.length} item(ns)` : `${its.length} item(ns)`}`; bt.disabled = !its.length; };
   const ex = $('#mgExtra', m.el); if (ex) ex.onchange = rot; rot();
   const sd = $('#mgDest', m.el); if (!destinos.length) sd.value = '__novo';
   sd.onchange = () => { $('#mgNovoBox', m.el).style.display = sd.value === '__novo' ? '' : 'none'; };
