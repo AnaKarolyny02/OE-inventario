@@ -531,7 +531,7 @@ const IC = {
   lua:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   sair:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   busca:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-  ok:'<path d="M20 6 9 17l-5-5"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>', mais:'<path d="M12 5v14M5 12h14"/>',
+  ok:'<path d="M20 6 9 17l-5-5"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>', mais:'<path d="M12 5v14M5 12h14"/>', menos:'<path d="M5 12h14"/>',
   voltar:'<path d="m15 18-6-6 6-6"/>', prox:'<path d="m9 18 6-6-6-6"/>',
   recont:'<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>',
   upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
@@ -1919,56 +1919,79 @@ async function excluirEnderecos(lks, depois) {
   } catch (e) { toast(errMsg(e), 'err'); }
 }
 
-/* ---------- Migrar endereços não contados para outro inventário ---------- */
+/* ---------- Migrar endereços / itens não contados para outro inventário ---------- */
 const semContagem = L => !L.itens.some(i => i.n || i.mp); // nenhum item contado/mapeado
-async function dlgMigrar(lks, depois) {
+const itemLivre = i => !i.n && !i.mp; // item sem contagem e sem mapeamento
+async function dlgMigrar(lks, depois) { // a partir de Endereços
   const D = compute(); const todos = lks.map(lk => D.locs[lk]).filter(Boolean);
-  const Ls = todos.filter(semContagem), pulados = todos.length - Ls.length;
-  if (!Ls.length) return toast('Nenhum endereço sem contagem na seleção', 'info');
-  const tp = tipoInv(S.invId);
+  const Ls = todos.filter(semContagem), parc = todos.filter(L => !semContagem(L) && L.itens.some(itemLivre));
+  if (!Ls.length && !parc.length) return toast('Nenhum endereço ou item sem contagem na seleção', 'info');
+  const nParc = parc.reduce((s, L) => s + L.itens.filter(itemLivre).length, 0);
+  migrarCore({ base: Ls.flatMap(L => L.itens), extra: parc.flatMap(L => L.itens.filter(itemLivre)), extraOn: !Ls.length,
+    titulo: 'Migrar não contados',
+    texto: nb => `<p style="margin-top:0">${Ls.length ? `<b>${Ls.length} endereço(s)</b> sem nenhuma contagem (${Ls.reduce((s, L) => s + L.tot, 0)} itens): <span class="muted">${Ls.slice(0, 10).map(L => esc(L.local)).join(', ')}${Ls.length > 10 ? '…' : ''}</span>` : 'Todos os endereços da seleção já têm alguma contagem.'}</p>`,
+    extraLbl: `Levar também os <b>${nParc} item(ns) não contados</b> de ${parc.length} endereço(s) já iniciado(s) <span class="muted">(os itens já contados ficam aqui)</span>` }, depois);
+}
+function dlgMigrarItens(its, depois) { // a partir de Itens
+  const livres = its.filter(itemLivre);
+  if (!livres.length) return toast('Nenhum item sem contagem no filtro', 'info');
+  const nL = new Set(livres.map(i => i.lk)).size;
+  migrarCore({ base: livres, titulo: 'Migrar itens não contados',
+    texto: () => `<p style="margin-top:0"><b>${livres.length} item(ns)</b> sem contagem, em ${nL} endereço(s): <span class="muted">${livres.slice(0, 8).map(i => esc(i.cod) + (i.ctrl ? ' / ' + esc(i.ctrl) : '') + ' (' + esc(curtoDe(i.local)) + ')').join(', ')}${livres.length > 8 ? '…' : ''}</span></p>
+      ${its.length > livres.length ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${its.length - livres.length} item(ns) do filtro já foram contados e ficam aqui.</p>` : ''}` }, depois);
+}
+async function migrarCore(o, depois) {
+  const D = compute(), tp = tipoInv(S.invId), nomeTp = tp === 'mapeamento' ? 'mapeamento' : 'inventário';
   const destinos = Object.keys(S.inv).filter(i => i !== S.invId && S.inv[i].status !== 'encerrado' && tipoInv(i) === tp).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
-  const nIt = Ls.reduce((s, L) => s + L.tot, 0);
-  const eqsAqui = [...new Set(Ls.flatMap(L => L.eqs))].map(id => S.eq[id] && S.eq[id].nome).filter(Boolean);
-  const m = modal({ title: `${ic('prox')} Migrar endereços não contados`, body: `
-    <p style="margin-top:0"><b>${Ls.length} endereço(s)</b> sem nenhuma contagem (${nIt} itens) vão para outro ${tp === 'mapeamento' ? 'mapeamento' : 'inventário'}: <span class="muted">${Ls.slice(0, 10).map(L => esc(L.local)).join(', ')}${Ls.length > 10 ? '…' : ''}</span></p>
-    ${pulados ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${pulados} endereço(s) da seleção já têm contagem e ficam aqui.</p>` : ''}
-    <div class="fld"><label class="lbl">Destino</label><select class="inp" id="mgDest">${destinos.map(i => `<option value="${i}">${esc(S.inv[i].nome)}</option>`).join('')}<option value="__novo">+ Criar ${tp === 'mapeamento' ? 'novo mapeamento' : 'novo inventário'}…</option></select></div>
-    <div class="fld" id="mgNovoBox" style="${destinos.length ? 'display:none' : ''}"><label class="lbl">Nome do novo ${tp === 'mapeamento' ? 'mapeamento' : 'inventário'}</label><input class="inp" id="mgNome" value="${esc((invAtual().nome || '') + ' - Pendentes')}"></div>
+  const sel = () => o.extra && $('#mgExtra', m.el) && $('#mgExtra', m.el).checked ? o.base.concat(o.extra) : o.base;
+  const eqsDe = its => [...new Set(its.flatMap(i => (D.locs[i.lk] || {}).eqs || []))];
+  const eqsAqui = eqsDe(o.base.concat(o.extra || [])).map(id => S.eq[id] && S.eq[id].nome).filter(Boolean);
+  const m = modal({ title: `${ic('prox')} ${o.titulo}`, body: `${o.texto()}
+    ${o.extra && o.extra.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="mgExtra" ${o.extraOn ? 'checked' : ''}> <span>${o.extraLbl}</span></label>` : ''}
+    <div class="fld"><label class="lbl">Destino</label><select class="inp" id="mgDest">${destinos.map(i => `<option value="${i}">${esc(S.inv[i].nome)}</option>`).join('')}<option value="__novo">+ Criar novo ${nomeTp}…</option></select></div>
+    <div class="fld" id="mgNovoBox" style="${destinos.length ? 'display:none' : ''}"><label class="lbl">Nome do novo ${nomeTp}</label><input class="inp" id="mgNome" value="${esc((invAtual().nome || '') + ' - Pendentes')}"></div>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="mgEq" checked> Levar as equipes desses endereços${eqsAqui.length ? ` <span class="muted">(${eqsAqui.map(esc).join(', ')})</span>` : ''}</label>
-    <label class="chk"><input type="checkbox" id="mgMover" checked> Tirar estes endereços deste ${tp === 'mapeamento' ? 'mapeamento' : 'inventário'} (mover)</label>
-    <p class="muted" style="font-size:12.5px;margin:10px 0 0">Vão os itens com código, descrição, referência, UN, controle e quantidade do sistema. Se o destino já tiver algum desses itens, os dados são atualizados e as contagens de lá são mantidas.</p>`,
-    foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('prox')} Migrar ${Ls.length} endereço(s)</button>` });
+    <label class="chk"><input type="checkbox" id="mgMover" checked> Tirar estes itens deste ${nomeTp} (mover)</label>
+    <p class="muted" style="font-size:12.5px;margin:10px 0 0">Vão os itens com código, descrição, referência, UN, controle e quantidade do sistema. Se o destino já tiver algum desses itens, os dados são atualizados e as contagens de lá são mantidas. A acuracidade e o progresso daqui são recalculados sem eles.</p>`,
+    foot: `<button class="btn ghost" data-c>Cancelar</button><button class="btn pri" data-s>${ic('prox')} Migrar</button>` });
+  const bt = $('[data-s]', m.el);
+  const rot = () => { const its = sel(); bt.innerHTML = `${ic('prox')} Migrar ${its.length} item(ns)`; bt.disabled = !its.length; };
+  const ex = $('#mgExtra', m.el); if (ex) ex.onchange = rot; rot();
   const sd = $('#mgDest', m.el); if (!destinos.length) sd.value = '__novo';
   sd.onchange = () => { $('#mgNovoBox', m.el).style.display = sd.value === '__novo' ? '' : 'none'; };
   $('[data-c]', m.el).onclick = m.close;
-  $('[data-s]', m.el).onclick = async () => {
-    const bt = $('[data-s]', m.el); bt.disabled = true; bt.textContent = 'Migrando…';
+  bt.onclick = async () => {
+    const its = sel(); if (!its.length) return;
+    bt.disabled = true; bt.textContent = 'Migrando…';
     try {
       let dest = sd.value, nomeDest;
-      if (dest === '__novo') { nomeDest = $('#mgNome', m.el).value.trim(); if (!nomeDest) { bt.disabled = false; return toast('Dê um nome ao destino', 'err'); }
+      if (dest === '__novo') { nomeDest = $('#mgNome', m.el).value.trim(); if (!nomeDest) { rot(); return toast('Dê um nome ao destino', 'err'); }
         dest = B.push('inventarios'); await B.set('inventarios/' + dest, { nome: nomeDest, tipo: tp, status: 'aberto', criadoEm: B.TS(), criadoPor: S.nome, origem: S.invId }); }
       else nomeDest = S.inv[dest].nome;
       const levaEq = $('#mgEq', m.el).checked, mover = $('#mgMover', m.el).checked;
       const agora = Date.now(); let u = {}, n = 0; const flush = async () => { if (Object.keys(u).length) await B.update(u); u = {}; };
-      for (const L of Ls) for (const i of L.itens) {
+      for (const i of its) {
         const { k, q, st, dif, n: _n, last, rec, rounds, eqs, auto, qAnt, mp, mpU, ...base } = i; // só os dados do item
         u[`itens/${dest}/${k}`] = { ...base, migradoDe: S.invId, migradoEm: agora };
         if (mover) { u[`itens/${S.invId}/${k}`] = null; u[`contagens/${S.invId}/${k}`] = null; u[`mapeamento/${S.invId}/${k}`] = null; }
         if (++n % 300 === 0) await flush();
       }
+      const lks = [...new Set(its.map(i => i.lk))];
+      const qtdPorLk = {}; its.forEach(i => qtdPorLk[i.lk] = (qtdPorLk[i.lk] || 0) + 1);
+      const esvazia = lks.filter(lk => D.locs[lk] && D.locs[lk].itens.length === qtdPorLk[lk]); // endereço inteiro saiu
       if (levaEq) { // equipes: usa a equipe de mesmo nome no destino ou cria uma igual
         const eqDest = (await B.get('equipes/' + dest)) || {};
-        for (const L of Ls) for (const eid of L.eqs) { const e = S.eq[eid]; if (!e) continue;
+        for (const lk of lks) for (const eid of (D.locs[lk] || {}).eqs || []) { const e = S.eq[eid]; if (!e) continue;
           let did = Object.keys(eqDest).find(x => eqDest[x].nome === e.nome);
           if (!did) { did = B.push('x'); eqDest[did] = { nome: e.nome, cor: e.cor || null, supervisor: e.supervisor || null, membros: e.membros || {}, locais: {} }; u[`equipes/${dest}/${did}`] = { ...eqDest[did], atualizadoEm: B.TS(), atualizadoPor: S.nome }; await flush(); }
-          u[`equipes/${dest}/${did}/locais/${L.lk}`] = true; }
+          u[`equipes/${dest}/${did}/locais/${lk}`] = true; }
       }
-      if (mover) for (const L of Ls) { u[`locStatus/${S.invId}/${L.lk}`] = null; for (const [eid, e] of Object.entries(S.eq || {})) if (e.locais && e.locais[L.lk]) u[`equipes/${S.invId}/${eid}/locais/${L.lk}`] = null; }
-      const log = { em: agora, por: S.nome, de: S.invId, deNome: invAtual().nome, para: dest, paraNome: nomeDest, enderecos: Ls.length, itens: nIt, mover };
+      if (mover) for (const lk of esvazia) { u[`locStatus/${S.invId}/${lk}`] = null; for (const [eid, e] of Object.entries(S.eq || {})) if (e.locais && e.locais[lk]) u[`equipes/${S.invId}/${eid}/locais/${lk}`] = null; }
+      const log = { em: agora, por: S.nome, de: S.invId, deNome: invAtual().nome, para: dest, paraNome: nomeDest, enderecos: lks.length, enderecosInteiros: esvazia.length, itens: its.length, mover };
       u[`inventarios/${dest}/migracoes/${B.push('x')}`] = log; u[`inventarios/${S.invId}/migracoes/${B.push('x')}`] = log;
       await flush();
-      m.close(); toast(`${Ls.length} endereço(s) ${mover ? 'movidos' : 'copiados'} para ${nomeDest}`, 'ok', 5000); depois && depois();
-    } catch (e) { console.error(e); toast(errMsg(e), 'err', 6000); bt.disabled = false; bt.textContent = 'Migrar'; }
+      m.close(); toast(`${its.length} item(ns) de ${lks.length} endereço(s) ${mover ? 'movidos' : 'copiados'} para ${nomeDest}`, 'ok', 5000); depois && depois();
+    } catch (e) { console.error(e); toast(errMsg(e), 'err', 6000); rot(); }
   };
 }
 
@@ -2055,7 +2078,7 @@ VIEWS.enderecos = {
         <select class="inp" id="eSt" style="width:auto"><option value="">Todas as situações</option>${Object.entries(SIT).map(([k, t]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${t}</option>`).join('')}<option value="div" ${f.st === 'div' ? 'selected' : ''}>Com divergência</option><option value="semeq" ${f.st === 'semeq' ? 'selected' : ''}>Sem equipe</option></select>
         <select class="inp" id="eGrp" style="width:auto"></select><select class="inp" id="eEq" style="width:auto"></select>
         <label class="chk" title="Inclui, abaixo do resumo, os itens de cada endereço (código, descrição, referência, UN, controle, quantidades)"><input type="checkbox" id="eDet" ${f.det ? 'checked' : ''}> Detalhar itens</label>
-        ${pode('importar') ? `<button class="btn" id="eMig" title="Leva os endereços sem nenhuma contagem (do filtro atual) para outro inventário">${ic('prox')} Migrar não contados</button>` : ''}
+        ${pode('importar') ? `<button class="btn" id="eMig" title="Leva os endereços (e, se quiser, os itens) sem contagem do filtro atual para outro inventário">${ic('prox')} Migrar não contados</button>` : ''}
         ${pode('relatorios') ? `<button class="btn" id="eP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="eX">${ic('download')} Excel</button>` : ''}
       </div></div><div class="kpis" id="eK"></div><div class="card" style="padding:0" id="eB"></div>`;
     $('#eq_').oninput = e => { f.q = e.target.value; this.update(); };
@@ -2064,7 +2087,7 @@ VIEWS.enderecos = {
     $('#eEq').onchange = e => { f.eq = e.target.value; this.update(); };
     const desc = () => [f.st && ($('#eSt').selectedOptions[0] || {}).text, f.grp && 'Grupo ' + f.grp, f.eq && 'Equipe ' + (S.eq[f.eq] || {}).nome, f.q && 'Busca "' + f.q + '"'].filter(Boolean).join(', ');
     $('#eDet').onchange = e => { f.det = e.target.checked; };
-    const mg = $('#eMig'); if (mg) mg.onclick = () => { const ls = this.lista().filter(semContagem); if (!ls.length) return toast('Nenhum endereço sem contagem no filtro', 'info'); dlgMigrar(ls.map(l => l.lk), () => this.update()); };
+    const mg = $('#eMig'); if (mg) mg.onclick = () => { const ls = this.lista().filter(L => L.itens.some(itemLivre)); if (!ls.length) return toast('Nenhum endereço ou item sem contagem no filtro', 'info'); dlgMigrar(ls.map(l => l.lk), () => this.update()); };
     const p = $('#eP'); if (p) p.onclick = () => exportar(specEnderecos(this.lista(), desc(), f.det), 'pdf', null, p);
     const x = $('#eX'); if (x) x.onclick = () => exportar(specEnderecos(this.lista(), desc(), f.det), 'xls', null, x);
     this.update();
@@ -2137,6 +2160,7 @@ VIEWS.itens = {
         <div class="srch grow">${ic('busca')}<input class="inp" id="iq" placeholder="Código, descrição ou referência…" value="${esc(f.q)}"></div>
         <div class="seg" id="iModo">${[['prod', 'Por produto'], ['end', 'Por endereço']].map(([v, t]) => `<button data-v="${v}" class="${f.modo === v ? 'on' : ''}">${t}</button>`).join('')}</div>
         <select class="inp" id="iSt" style="width:auto"></select><select class="inp" id="iGrp" style="width:auto"></select><select class="inp" id="iUn" style="width:auto"></select>
+        ${pode('importar') ? `<button class="btn" id="iMig" title="Leva os itens sem contagem (do filtro atual) para outro inventário">${ic('prox')} Migrar não contados</button>` : ''}
         ${pode('relatorios') ? `<button class="btn" id="iP">${ic('download')} PDF</button>` : ''}${pode('exportar') ? `<button class="btn" id="iX">${ic('download')} Excel</button>` : ''}
       </div></div><div class="kpis" id="iK"></div><div class="card" style="padding:0" id="iB"></div>`;
     $('#iq').oninput = e => { f.q = e.target.value; this.update(); };
@@ -2146,6 +2170,7 @@ VIEWS.itens = {
     $('#iUn').onchange = e => { f.un = e.target.value; this.update(); };
     const p = $('#iP'); if (p) p.onclick = () => exportar(this.spec(), 'pdf', null, p);
     const x = $('#iX'); if (x) x.onclick = () => exportar(this.spec(), 'xls', null, x);
+    const mg = $('#iMig'); if (mg) mg.onclick = () => { const f = S.f.itn; let its = this.base(); if (f.modo !== 'prod' && f.st) its = its.filter(i => i.st === f.st); dlgMigrarItens(its, () => this.update()); };
     this.update();
   },
   base() {
@@ -2582,7 +2607,9 @@ async function restaurar(file) {
 /* ---------- Relatórios ---------- */
 const REL = [
   ['resumo', 'Resumo gerencial', 'KPIs, acuracidade, progresso por grupo, equipe e contador, maiores divergências e assinaturas.', 'painel', 1],
-  ['divergencias', 'Divergências', 'Itens com diferença entre sistema e físico: faltas, sobras, dif. % e totais.', 'alerta', 1],
+  ['divergencias', 'Divergências (geral)', 'Todos os itens com diferença entre sistema e físico: faltas e sobras, dif. % e totais.', 'alerta', 1],
+  ['sobras', 'Divergências para mais (sobras)', 'Só os itens em que o físico ficou ACIMA do sistema, com a sobra de cada um e o total.', 'mais', 0],
+  ['faltas', 'Divergências para menos (faltas)', 'Só os itens em que o físico ficou ABAIXO do sistema, com a falta de cada um e o total.', 'menos', 0],
   ['contados', 'Itens contados', 'Todos os itens já contados: sistema x físico, diferença, status, contador e horário.', 'ok', 0],
   ['pendentes', 'Itens pendentes', 'O que ainda falta contar ou recontar, por locação e equipe.', 'rel', 1],
   ['locacoes', 'Resumo por endereço', 'Progresso, divergências e acuracidade de cada endereço, com os itens detalhados (código, descrição, referência, UN, controle e quantidades).', 'pin', 0],
@@ -2722,6 +2749,16 @@ function specRel(tipo, o) {
     t.cols.splice(10, 0, { h: 'Tipo', w: 11, xw: 8 }); t.rows.forEach((r, ix) => r.splice(10, 0, its[ix].dif < 0 ? 'Falta' : 'Sobra'));
     t.tot = ['Totais', '', `${fal.length} faltas · ${sob.length} sobras`, '', '', '', its.reduce((s, i) => s + i.est, 0), its.reduce((s, i) => s + i.q, 0), its.reduce((s, i) => s + i.dif, 0), '', '', '', ''];
     return { titulo: 'Relatório de Divergências', sub, land: true, sig: true, kpis: [['Divergentes', its.length], ['Faltas (itens)', fal.length], ['Sobras (itens)', sob.length], ['Soma faltas', fal.reduce((s, i) => s + i.dif, 0), 'num'], ['Soma sobras', sob.reduce((s, i) => s + i.dif, 0), 'num'], ['Acuracidade', K.acItem, 'pct']], secoes: [{ t: 'Itens divergentes', ...t }] };
+  }
+  if (tipo === 'sobras' || tipo === 'faltas') {
+    const mais = tipo === 'sobras', divTot = items.filter(i => i.st === 'div').length;
+    const its = items.filter(i => i.st === 'div' && (mais ? i.dif > 0 : i.dif < 0)).sort(ordLoc);
+    const t = tabItens(its, ['local', 'cod', 'desc', 'ref', 'un', 'ctrl', 'est', 'q', 'dif', 'difp', 'quem', 'n']);
+    const sEst = its.reduce((a, i) => a + i.est, 0), sQ = its.reduce((a, i) => a + i.q, 0), sD = its.reduce((a, i) => a + i.dif, 0);
+    t.tot = ['Totais', '', `${its.length} item(ns)`, '', '', '', sEst, sQ, sD, sEst ? sD / sEst : null, '', ''];
+    return { titulo: mais ? 'Divergências para Mais (Sobras)' : 'Divergências para Menos (Faltas)', sub: sub + (mais ? ' · físico acima do sistema' : ' · físico abaixo do sistema'), land: true, sig: true,
+      kpis: [[mais ? 'Itens com sobra' : 'Itens com falta', its.length], ['Endereços afetados', new Set(its.map(i => i.lk)).size], ['Qtd. no sistema', sEst, 'num'], ['Qtd. contada', sQ, 'num'], [mais ? 'Sobra total' : 'Falta total', sD, 'num'], ['Das divergências', divTot ? its.length / divTot : 0, 'pct']],
+      secoes: [{ t: mais ? 'Sobras' : 'Faltas', ...t }] };
   }
   if (tipo === 'contados') {
     const its = items.filter(i => i.st === 'ok' || i.st === 'div').sort(ordLoc);
