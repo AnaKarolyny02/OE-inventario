@@ -1948,8 +1948,8 @@ async function migrarCore(o, depois) {
   const eqsAqui = eqsDe(o.base.concat(o.extra || [])).map(id => S.eq[id] && S.eq[id].nome).filter(Boolean);
   const m = modal({ title: `${ic('prox')} ${o.titulo}`, body: `${o.texto()}
     ${o.extra && o.extra.length ? `<label class="chk" style="margin-bottom:10px"><input type="checkbox" id="mgExtra" ${o.extraOn ? 'checked' : ''}> <span>${o.extraLbl}</span></label>` : ''}
-    <div class="fld"><label class="lbl">Destino</label><select class="inp" id="mgDest">${destinos.map(i => `<option value="${i}">${esc(S.inv[i].nome)}</option>`).join('')}<option value="__novo">+ Criar novo ${nomeTp}…</option></select></div>
-    <div class="fld" id="mgNovoBox" style="${destinos.length ? 'display:none' : ''}"><label class="lbl">Nome do novo ${nomeTp}</label><input class="inp" id="mgNome" value="${esc((invAtual().nome || '') + ' - Pendentes')}"></div>
+    <div class="fld"><label class="lbl">Destino</label><select class="inp" id="mgDest"><option value="__novo">+ Criar novo ${nomeTp}…</option>${destinos.length ? `<optgroup label="Ou mandar para um existente">${destinos.map(i => `<option value="${i}">${esc(S.inv[i].nome)}</option>`).join('')}</optgroup>` : ''}</select></div>
+    <div class="fld" id="mgNovoBox"><label class="lbl">Nome do novo ${nomeTp}</label><input class="inp" id="mgNome" value="${esc((invAtual().nome || '') + ' - Pendentes')}"></div>
     <label class="chk" style="margin-bottom:8px"><input type="checkbox" id="mgEq" checked> Levar as equipes desses endereços${eqsAqui.length ? ` <span class="muted">(${eqsAqui.map(esc).join(', ')})</span>` : ''}</label>
     <label class="chk"><input type="checkbox" id="mgMover" checked> Tirar estes itens deste ${nomeTp} (mover)</label>
     <p class="muted" style="font-size:12.5px;margin:10px 0 0">Vão os itens com código, descrição, referência, UN, controle e quantidade do sistema. Se o destino já tiver algum desses itens, os dados são atualizados e as contagens de lá são mantidas. A acuracidade e o progresso daqui são recalculados sem eles.</p>`,
@@ -1957,7 +1957,7 @@ async function migrarCore(o, depois) {
   const bt = $('[data-s]', m.el);
   const rot = () => { const its = sel(); const np = new Set(its.map(i => i.cod + '|' + (i.ctrl || ''))).size; bt.innerHTML = `${ic('prox')} Migrar ${np !== its.length ? `${np} produto(s) · ${its.length} item(ns)` : `${its.length} item(ns)`}`; bt.disabled = !its.length; };
   const ex = $('#mgExtra', m.el); if (ex) ex.onchange = rot; rot();
-  const sd = $('#mgDest', m.el); if (!destinos.length) sd.value = '__novo';
+  const sd = $('#mgDest', m.el); sd.value = '__novo';
   sd.onchange = () => { $('#mgNovoBox', m.el).style.display = sd.value === '__novo' ? '' : 'none'; };
   $('[data-c]', m.el).onclick = m.close;
   bt.onclick = async () => {
@@ -1990,7 +1990,10 @@ async function migrarCore(o, depois) {
       const log = { em: agora, por: S.nome, de: S.invId, deNome: invAtual().nome, para: dest, paraNome: nomeDest, enderecos: lks.length, enderecosInteiros: esvazia.length, itens: its.length, mover };
       u[`inventarios/${dest}/migracoes/${B.push('x')}`] = log; u[`inventarios/${S.invId}/migracoes/${B.push('x')}`] = log;
       await flush();
-      m.close(); toast(`${its.length} item(ns) de ${lks.length} endereço(s) ${mover ? 'movidos' : 'copiados'} para ${nomeDest}`, 'ok', 5000); depois && depois();
+      m.close(); depois && depois();
+      const ok = modal({ title: `${ic('ok')} Migração concluída`, body: `<p style="margin-top:0"><b>${its.length} item(ns)</b> de ${lks.length} endereço(s) foram ${mover ? 'movidos' : 'copiados'} para:</p><p style="font-size:16px"><b>${esc(nomeDest)}</b></p><p class="muted" style="font-size:13px;margin-bottom:0">Para ver os itens lá, troque de inventário no seletor do topo da tela.</p>`,
+        foot: `<button class="btn ghost" data-c>Ficar aqui</button><button class="btn pri" data-s>Abrir ${esc(nomeDest)}</button>` });
+      $('[data-c]', ok.el).onclick = ok.close; $('[data-s]', ok.el).onclick = () => { ok.close(); setTimeout(() => trocarInv(dest), 300); };
     } catch (e) { console.error(e); toast(errMsg(e), 'err', 6000); rot(); }
   };
 }
