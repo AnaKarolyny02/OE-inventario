@@ -1935,9 +1935,9 @@ async function dlgMigrar(lks, depois) { // a partir de Endereços
 function dlgMigrarItens(its, depois) { // a partir de Itens
   const livres = its.filter(itemLivre);
   if (!livres.length) return toast('Nenhum item sem contagem no filtro', 'info');
-  const nL = new Set(livres.map(i => i.lk)).size;
+  const nL = new Set(livres.map(i => i.lk)).size, nP = new Set(livres.map(i => i.cod + '|' + (i.ctrl || ''))).size;
   migrarCore({ base: livres, titulo: 'Migrar itens não contados',
-    texto: () => `<p style="margin-top:0"><b>${livres.length} item(ns)</b> sem contagem, em ${nL} endereço(s): <span class="muted">${livres.slice(0, 8).map(i => esc(i.cod) + (i.ctrl ? ' / ' + esc(i.ctrl) : '') + ' (' + esc(curtoDe(i.local)) + ')').join(', ')}${livres.length > 8 ? '…' : ''}</span></p>
+    texto: () => `<p style="margin-top:0"><b>${livres.length} item(ns)</b> sem contagem${nP !== livres.length ? ` (${nP} produto(s), alguns em mais de um endereço)` : ''}, em ${nL} endereço(s): <span class="muted">${livres.slice(0, 8).map(i => esc(i.cod) + (i.ctrl ? ' / ' + esc(i.ctrl) : '') + ' (' + esc(curtoDe(i.local)) + ')').join(', ')}${livres.length > 8 ? '…' : ''}</span></p>
       ${its.length > livres.length ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${its.length - livres.length} item(ns) do filtro já foram contados e ficam aqui.</p>` : ''}` }, depois);
 }
 async function migrarCore(o, depois) {
@@ -2170,7 +2170,7 @@ VIEWS.itens = {
     $('#iUn').onchange = e => { f.un = e.target.value; this.update(); };
     const p = $('#iP'); if (p) p.onclick = () => exportar(this.spec(), 'pdf', null, p);
     const x = $('#iX'); if (x) x.onclick = () => exportar(this.spec(), 'xls', null, x);
-    const mg = $('#iMig'); if (mg) mg.onclick = () => { const f = S.f.itn; let its = this.base(); if (f.modo !== 'prod' && f.st) its = its.filter(i => i.st === f.st); dlgMigrarItens(its, () => this.update()); };
+    const mg = $('#iMig'); if (mg) mg.onclick = () => { const f = S.f.itn; const its = f.modo === 'prod' ? this.lista().flatMap(p => p.its) : this.lista(); dlgMigrarItens(its, () => this.update()); }; // exatamente o que está no filtro da tela
     this.update();
   },
   base() {
