@@ -1940,6 +1940,23 @@ function dlgMigrarItens(its, depois) { // a partir de Itens
     texto: () => `<p style="margin-top:0">${nP !== livres.length ? `<b>${nP} produto(s)</b> sem contagem. Como ${livres.length - nP > 1 ? 'alguns estão' : 'um deles está'} em mais de um endereço, são <b>${livres.length} item(ns) por endereço</b>` : `<b>${livres.length} item(ns)</b> sem contagem`}, em ${nL} endereço(s): <span class="muted">${livres.slice(0, 8).map(i => esc(i.cod) + (i.ctrl ? ' / ' + esc(i.ctrl) : '') + ' (' + esc(curtoDe(i.local)) + ')').join(', ')}${livres.length > 8 ? '…' : ''}</span></p>
       ${its.length > livres.length ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${its.length - livres.length} item(ns) do filtro já foram contados e ficam aqui.</p>` : ''}` }, depois);
 }
+const itensDaMig = (lg, D) => D.items.filter(i => i.migradoDe === lg.de && i.migradoEm === lg.em);
+function migRecebidas(id, D) { // migrações que chegaram neste inventário, com o que ainda está aqui
+  const ms = Object.entries((S.inv[id] || {}).migracoes || {}).filter(([, m]) => m.para === id).sort((a, b) => b[1].em - a[1].em);
+  if (!ms.length) return '';
+  return `<div style="border-top:1px dashed var(--line);margin:4px 0 10px;padding-top:8px"><div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Itens recebidos de outros inventários</div>${ms.map(([k, m]) => {
+    const aqui = itensDaMig(m, D), liv = aqui.filter(itemLivre).length;
+    return `<div class="row" style="font-size:13px;margin-bottom:6px;gap:8px"><span class="grow"><b>${fN(m.itens)} item(ns)</b> de <b>${esc(m.deNome || '?')}</b> · ${fDT(m.em)} · ${esc(m.por || '')}<br><small class="muted">${aqui.length ? `${fN(aqui.length)} ainda aqui${aqui.length - liv ? ` (${aqui.length - liv} já contados aqui)` : ''}` : 'já retirados daqui'}</small></span>${liv && pode('importar') ? `<button class="btn sm" data-desf="${k}">${ic('prox')} Tirar daqui</button>` : ''}</div>`; }).join('')}</div>`;
+}
+function dlgDesfazerMig(k, depois) {
+  const lg = ((invAtual() || {}).migracoes || {})[k]; if (!lg) return;
+  const D = compute(), aqui = itensDaMig(lg, D), livres = aqui.filter(itemLivre);
+  if (!livres.length) return toast('Nenhum item dessa migração para retirar', 'info');
+  const nL = new Set(livres.map(i => i.lk)).size;
+  migrarCore({ base: livres, titulo: 'Tirar itens recebidos por engano', voltar: lg.de,
+    texto: () => `<p style="margin-top:0">Vão sair deste inventário os <b>${fN(livres.length)} item(ns)</b> (${nL} endereço(s)) que vieram de <b>${esc(lg.deNome || '?')}</b> em ${fDT(lg.em)}. Os itens que já eram deste inventário não são tocados.</p>
+      ${aqui.length > livres.length ? `<p style="color:var(--rec);font-weight:600;font-size:13px">${aqui.length - livres.length} item(ns) dessa migração já foram contados aqui e ficam.</p>` : ''}` }, depois);
+}
 async function migrarCore(o, depois) {
   const D = compute(), tp = tipoInv(S.invId), nomeTp = tp === 'mapeamento' ? 'mapeamento' : 'inventário';
   const destinos = Object.keys(S.inv).filter(i => i !== S.invId && S.inv[i].status !== 'encerrado' && tipoInv(i) === tp).sort((a, b) => (S.inv[b].criadoEm || 0) - (S.inv[a].criadoEm || 0));
@@ -2417,11 +2434,13 @@ VIEWS.base = {
       return `<div style="padding:12px;border:1px solid ${at ? 'var(--g)' : 'var(--line)'};border-radius:12px;margin-bottom:10px;background:${at ? 'var(--g3)' : 'transparent'}">
         <div class="row"><b class="grow cond" style="font-size:18px">${esc(v.nome)}</b>${v.status === 'encerrado' ? '<span class="st st-div">Encerrado</span>' : '<span class="st st-ok">Aberto</span>'}</div>
         <div class="muted" style="font-size:12.5px;margin:4px 0 8px">Criado em ${fDT(v.criadoEm)} por ${esc(v.criadoPor || '—')}${imp ? `<br>Última importação: ${fDT(imp.em)} · ${esc(imp.arquivo)} · ${imp.modo === 'substituir' ? 'substituição' : imp.modo === 'quantidades' ? 'só quantidades' : 'mesclagem'} (${imp.novos} novos, ${imp.atualizados} atualizados${imp.removidos ? ', ' + imp.removidos + ' removidos' : ''})` : ''}${K && tipoInv(id) === 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.tot ? D.items.filter(i => i.mp).length / K.tot : 0)} mapeado</b>` : ''}${K && tipoInv(id) !== 'mapeamento' ? `<br><b>${fN(K.tot)} itens · ${fP(K.prog)} contado · acuracidade ${fP(K.acItem)}</b>` : ''}</div>
+        ${at ? migRecebidas(id, D) : ''}
         <div class="row">${!at ? `<button class="btn sm" data-sel="${id}">Selecionar</button>` : '<span class="chip">selecionado</span>'}
         ${pode('inventarios') ? `<button class="btn sm ghost" data-ren="${id}">${ic('edit')}</button><button class="btn sm ghost" data-st="${id}">${v.status === 'encerrado' ? 'Reabrir' : 'Encerrar'}</button>` : ''}
         ${pode('excluir') ? `<button class="btn sm ghost" data-del="${id}" style="color:var(--r)">${ic('lixo')}</button>` : ''}</div></div>`; }).join('') || `<div class="empty">${ic(TIPO[l.dataset.t][1])}<div>Nenhum ${l.dataset.t === 'mapeamento' ? 'mapeamento' : 'inventário'} ainda.</div></div>`;
     $$('[data-sel]', l).forEach(b => b.onclick = () => { S.invId = b.dataset.sel; LS.set('oe_inv_atual', S.invId); subscribeInv(); renderInvSel(); go('base'); });
     $$('[data-ren]', l).forEach(b => b.onclick = () => dlgInventario(b.dataset.ren));
+    $$('[data-desf]', l).forEach(b => b.onclick = () => dlgDesfazerMig(b.dataset.desf, () => this.update()));
     $$('[data-st]', l).forEach(b => b.onclick = async () => { const v = S.inv[b.dataset.st]; const enc = v.status !== 'encerrado';
       if (await confirmar(enc ? `Encerrar <b>${esc(v.nome)}</b>? As contagens ficam bloqueadas (somente consulta e relatórios).` : `Reabrir <b>${esc(v.nome)}</b> para novas contagens?`, { ok: enc ? 'Encerrar' : 'Reabrir', perigo: enc }))
         B.update({ [`inventarios/${b.dataset.st}/status`]: enc ? 'encerrado' : 'aberto', [`inventarios/${b.dataset.st}/${enc ? 'encerradoEm' : 'reabertoEm'}`]: B.TS(), [`inventarios/${b.dataset.st}/${enc ? 'encerradoPor' : 'reabertoPor'}`]: S.nome }).then(() => toast(enc ? 'Inventário encerrado' : 'Inventário reaberto')).catch(e => toast(errMsg(e), 'err')); });
