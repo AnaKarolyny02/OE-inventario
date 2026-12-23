@@ -247,6 +247,24 @@ body:has(.prox-bar) .calc-fab{bottom:200px}
 .ring .tx{position:absolute;inset:0;display:grid;place-items:center;font-size:11.5px;font-weight:700}
 .lc.done .ring .fg{stroke:var(--ok)}
 .grp-t{font-family:var(--cond);font-weight:700;font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:18px 0 8px;display:flex;align-items:center;gap:10px}
+.mp-leg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.mp-leg span{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 10px;font-size:13px}
+.mp-leg i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.12)}
+.mp-ruas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.mp-ruas button{background:#1f2d3d;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer;text-align:center;line-height:1.15}
+.mp-ruas button b{color:#ffd24d;font-family:var(--cond);font-size:15px;display:block}.mp-ruas button small{font-size:11px;opacity:.9}
+.mp-rua{margin-bottom:16px}.mp-rua>.card{overflow-x:auto}
+.mp-rh{display:flex;align-items:center;gap:12px;margin-bottom:12px}.mp-rh h3{margin:0;background:#1f2d3d;color:#ffd24d;padding:5px 16px;border-radius:8px;font-size:20px;letter-spacing:.04em}
+.mp-bls{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.mp-bl{flex:0 0 auto}.mp-bl>h4{margin:0 0 8px;color:#fff;border-radius:7px;padding:5px 10px;text-align:center;font-family:var(--cond);font-size:15px}
+.mp-g{border-collapse:separate;border-spacing:4px}.mp-g th{font-size:11.5px;font-weight:700;color:var(--muted);padding:0 2px}
+.mp-c{width:44px;height:38px;border-radius:7px;border:1px solid rgba(0,0,0,.14);font-size:12px;font-weight:700;cursor:pointer;padding:0;font-family:inherit;color:#1d2a20;transition:transform .12s}
+.mp-c:hover{transform:scale(1.08)}.mp-c.sel{outline:3px solid #1f2d3d;outline-offset:1px}.mp-c.fora{opacity:.35}
+.mp-c.v{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;background:transparent;border:1px dashed var(--line);color:var(--muted);cursor:default;font-weight:500}.mp-c.v:hover{transform:none}
+.c-pend{background:#cfd8e3}.c-and{background:#ffd666}.c-ok{background:#5cb978}.c-div{background:#e35d5d;color:#fff}
+.mp-dr{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--panel);box-shadow:-10px 0 30px rgba(0,0,0,.18);z-index:60;display:flex;flex-direction:column;transform:translateX(105%);transition:transform .22s}
+.mp-dr.on{transform:none}.mp-dr .hd{background:#1f2d3d;color:#fff;padding:14px 16px;display:flex;gap:10px;align-items:center}.mp-dr .hd b{color:#ffd24d;font-family:var(--cond);font-size:21px;display:block}.mp-dr .hd small{display:block;opacity:.9}
+.mp-dr .bd{overflow:auto;flex:1}.mp-dr .mpi{padding:10px 16px;border-bottom:1px solid var(--line);font-size:13.5px}.mp-dr .ft{padding:12px 84px 12px 16px;border-top:1px solid var(--line)}
 .grp-t:after{content:"";flex:1;height:1px;background:var(--line)}
 .cnt-head{position:sticky;top:62px;z-index:20;background:var(--bg);padding:6px 0 12px;margin-bottom:6px}
 .cnt-head .card{padding:14px 16px}
@@ -547,6 +565,7 @@ const IC = {
   edit:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   lixo:'<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
   mapa:'<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3Z"/><path d="M9 3v15M15 6v15"/>',
+  grade:'<rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="18" rx="1"/><path d="M3 9h7M3 15h7M14 9h7M14 15h7"/>',
   pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2"/>',
   alvo:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
@@ -1121,9 +1140,8 @@ VIEWS.painel = {
           <div class="stack">${segs.filter(s => s[1]).map(s => `<i style="width:${s[1] / Math.max(1, K.tot) * 100}%;background:${s[2]}" title="${ST[s[0]][0]}: ${s[1]}"></i>`).join('')}</div>
           <div class="legend">${segs.map(s => `<span><i style="background:${s[2]}"></i>${ST[s[0]][0]} <b>${fN(s[1])}</b> (${fP(s[1] / Math.max(1, K.tot))})</span>`).join('')}</div>
         </div>
-        <div class="card"><h3>${ic('pin')} Mapa das locações <small>clique para ver os itens</small></h3>
-          ${grps.length ? grps.map(g => `<div class="map-grp"><div class="mg-h"><span>${esc(g.g)}</span><span>${fP(g.tot ? g.cnt / g.tot : 0, 0)} · ${g.locs.filter(l => l.done).length}/${g.locs.length}</span></div><div class="tiles">${g.locs.map(l => `<div class="tile ${l.done ? 'done' : l.cnt ? 'prog' : ''} ${S._flash === l.lk ? 'flash' : ''}" data-lk="${esc(l.lk)}" title="${esc(l.local)} — ${l.cnt}/${l.tot}${l.div ? ' · ' + l.div + ' divergente(s)' : ''}">${l.div ? '<span class="dot"></span>' : ''}<b>${esc(l.curto)}</b><small>${l.cnt}/${l.tot}</small><div class="bar"><i style="width:${l.pct * 100}%"></i></div></div>`).join('')}</div></div>`).join('') : `<div class="empty">Sem itens</div>`}
-          <div class="legend"><span><i style="background:var(--line)"></i>Não iniciada</span><span><i style="background:var(--y)"></i>Em andamento</span><span><i style="background:var(--ok)"></i>100% contada</span><span><i style="background:var(--div);border-radius:50%"></i>Tem divergência</span></div>
+        <div class="card"><h3>${ic('grade')} Mapa das locações <small>clique para ver os itens</small></h3>
+          ${htmlMapa(locs)}
         </div>
         <div class="card"><h3>${ic('ativ')} Progresso por grupo de locação</h3>
           <div class="hbars">${grps.map(g => `<div class="hb"><span class="lab">${esc(g.g)}</span><div class="bar"><i style="width:${g.tot ? g.cnt / g.tot * 100 : 0}%"></i></div><span class="mono" style="text-align:right;font-weight:700">${fP(g.tot ? g.cnt / g.tot : 0, 0)}</span></div>`).join('') || '<div class="empty">—</div>'}</div>
@@ -1143,7 +1161,7 @@ VIEWS.painel = {
     </div>`;
     S._flash = null;
     $('#pEq').onchange = e => { f.eq = e.target.value; this.update(); };
-    $$('.tile', el).forEach(t => t.onclick = () => dlgLocacao(t.dataset.lk));
+    ligarMapa(el, lk => dlgLocacao(lk), () => this.update());
   }
 };
 function dlgLocacao(lk) {
@@ -1750,9 +1768,8 @@ VIEWS.painelmap = {
         <div class="card"><h3>${ic('caixa')} Situação dos itens da base <small>${fN(base)} itens${extra ? ` · + ${fN(extra)} fora da base` : ''}</small></h3>
           <div class="stack">${segs.filter(s => s[1]).map(s => `<i style="width:${s[1] / Math.max(1, tot) * 100}%;background:${s[2]}" title="${s[0]}: ${s[1]}"></i>`).join('')}</div>
           <div class="legend">${segs.map(s => `<span><i style="background:${s[2]}"></i>${s[0]} <b>${fN(s[1])}</b> (${fP(s[1] / Math.max(1, tot))})</span>`).join('')}</div></div>
-        <div class="card"><h3>${ic('pin')} Mapa dos endereços <small>clique para abrir</small></h3>
-          ${grps.map(g => `<div class="map-grp"><div class="mg-h"><span>${esc(g.g)}</span><span>${fP(g.tot ? g.f / g.tot : 0, 0)} · ${g.locs.filter(l => l.mDone).length}/${g.locs.length}</span></div><div class="tiles">${g.locs.map(l => `<div class="tile ${l.mDone ? 'done' : (l.mOk + l.mNao) ? 'prog' : ''}" data-lk="${esc(l.lk)}" title="${esc(l.local)} — ${l.mOk + l.mNao}/${l.mTot}${l.mNao ? ' · ' + l.mNao + ' não encontrado(s)' : ''}${l.mExtra ? ' · ' + l.mExtra + ' fora da base' : ''}">${l.mNao ? '<span class="dot"></span>' : ''}<b>${esc(l.curto)}</b><small>${l.mOk + l.mNao}/${l.mTot}</small><div class="bar"><i style="width:${l.mPct * 100}%"></i></div></div>`).join('')}</div></div>`).join('') || '<div class="empty">Sem itens</div>'}
-          <div class="legend"><span><i style="background:var(--line)"></i>Não iniciado</span><span><i style="background:var(--y)"></i>Em andamento</span><span><i style="background:var(--ok)"></i>100% mapeado</span><span><i style="background:var(--div);border-radius:50%"></i>Tem item não encontrado</span></div></div>
+        <div class="card"><h3>${ic('grade')} Mapa dos endereços <small>clique para abrir</small></h3>
+          ${htmlMapa(locs)}</div>
         <div class="card"><h3>${ic('ativ')} Progresso por grupo</h3><div class="hbars">${grps.map(g => `<div class="hb"><span class="lab">${esc(g.g)}</span><div class="bar"><i style="width:${g.tot ? g.f / g.tot * 100 : 0}%;background:#6b3fa0"></i></div><span class="mono" style="text-align:right;font-weight:700">${fP(g.tot ? g.f / g.tot : 0, 0)}</span></div>`).join('')}</div></div>
       </div>
       <div class="grid" style="align-content:start">
@@ -1763,7 +1780,7 @@ VIEWS.painelmap = {
       </div>
     </div>`;
     $('#pmEq').onchange = e => { f.eq = e.target.value; this.update(); };
-    $$('.tile', el).forEach(t => t.onclick = () => { if (pode('mapear')) { S.mloc = t.dataset.lk; S.f.map.show = 'todos'; go('mapeamento'); } });
+    ligarMapa(el, lk => { if (pode('mapear')) { S.mloc = lk; S.f.map.show = 'todos'; go('mapeamento'); } }, () => this.update());
   }
 };
 
@@ -1868,6 +1885,43 @@ function dlgItemExtraMap(L) {
 /* ---------- Recontagem ---------- */
 const recAuto = () => S.recAuto !== false;
 function meusRec(D) { const locs = new Set(minhasLocacoes(D).map(l => l.lk)); return D.items.filter(i => i.st === 'rec' && locs.has(i.lk)); }
+/* ---------- Mapa do estoque (ruas × blocos × níveis × apartamentos) ---------- */
+const nomeRua = r => 'Rua ' + r.replace(/^R/i, ''), nomeBloco = b => 'Bloco ' + b.replace(/^B/i, '');
+const COR_BL = ['#1f6fb8', '#d0581b', '#2f7d3c', '#7b4ba6', '#b8861f', '#1d8a8a', '#b23b6b', '#5d6b2f', '#3b4fb2', '#8a4b2a'];
+const corBloco = b => COR_BL[Math.abs([...b].reduce((h, c) => h * 31 + c.charCodeAt(0), 7)) % COR_BL.length];
+function stMapa(L) { // situação da locação na cor do mapa
+  if (modoMap()) { const f = L.mOk + L.mNao; return !L.mTot ? 'pend' : L.mDone ? (L.mNao ? 'div' : 'ok') : f ? 'and' : 'pend'; }
+  return L.done ? (L.div || L.recC ? 'div' : 'ok') : (L.cnt || L.rec) ? 'and' : 'pend';
+}
+const txtMapa = L => modoMap() ? (L.mOk + L.mNao ? `${L.mOk + L.mNao}/${L.mTot}` : `${L.mTot}`) : (L.cnt || L.rec ? `${L.cnt}/${L.tot}` : `${L.tot}`);
+function htmlMapa(locList) { // ruas → blocos (grade níveis × apartamentos); usado nos painéis
+  const baixo = LS.get('oe_mapa_n1baixo', false), ruas = {}, outros = [], cont = { pend: 0, and: 0, ok: 0, div: 0, v: 0 };
+  for (const L of locList) { const e = partesEnd(L.local); if (!e || e.resto) { outros.push(L); continue; }
+    const r = ruas[e.rua] = ruas[e.rua] || { rua: e.rua, bls: {}, tot: 0, cnt: 0 };
+    const b = r.bls[e.bloco] = r.bls[e.bloco] || { bl: e.bloco, nivs: new Set(), aptos: new Set(), cel: {} };
+    b.nivs.add(e.niv); b.aptos.add(e.apto); b.cel[e.niv + '|' + e.apto] = L;
+    r.tot += modoMap() ? L.mTot : L.tot; r.cnt += modoMap() ? L.mOk + L.mNao : L.cnt; }
+  const lr = Object.values(ruas).sort((a, b) => natCmp(a.rua, b.rua)), pc = r => fP(r.tot ? r.cnt / r.tot : 0, 0) + (modoMap() ? ' mapeado' : ' contado');
+  const btn = (L, txt, st) => `<button class="mp-c c-${st}${S._flash === L.lk ? ' sel' : ''}" data-lk="${esc(L.lk)}" title="${esc(L.local)}${!modoMap() && L.div ? ' · ' + L.div + ' divergente(s)' : ''}"${txt ? ' style="width:auto;padding:0 10px"' : ''}>${txt || txtMapa(L)}</button>`;
+  const cel = L => { if (!L) { cont.v++; return `<td><span class="mp-c v" title="Sem endereço na base">–</span></td>`; } const st = stMapa(L); cont[st]++; return `<td>${btn(L, '', st)}</td>`; };
+  const bloco = b => { const nivs = [...b.nivs].sort((x, y) => baixo ? y - x : x - y), aptos = [...b.aptos].sort(natCmp);
+    return `<div class="mp-bl"><h4 style="background:${corBloco(b.bl)}">${nomeBloco(b.bl)}</h4><table class="mp-g"><tr><th></th>${aptos.map(a => `<th>A${esc(a)}</th>`).join('')}</tr>${nivs.map(n => `<tr><th>N${n}</th>${aptos.map(a => cel(b.cel[n + '|' + a])).join('')}</tr>`).join('')}</table></div>`; };
+  const corpo = lr.map(r => `<div class="mp-rua" id="rua-${esc(r.rua)}"><div class="mp-rh"><h3 class="cond">${nomeRua(r.rua).toUpperCase()}</h3><span class="muted" style="font-size:13px">${pc(r)} · ${r.cnt}/${r.tot} itens</span></div>
+    <div class="mp-bls">${Object.values(r.bls).sort((a, b) => natCmp(a.bl, b.bl)).map(bloco).join('')}</div></div>`).join('')
+    + (outros.length ? `<div class="mp-rua"><div class="mp-rh"><h3 class="cond" style="background:#5b6670;color:#fff">OUTROS</h3><span class="muted" style="font-size:13px">fora do padrão rua · bloco · nível · apartamento</span></div><div class="row" style="gap:6px">${outros.map(L => btn(L, esc(L.local) + ' · ' + txtMapa(L), stMapa(L))).join('')}</div></div>` : '');
+  outros.forEach(L => cont[stMapa(L)]++);
+  if (!lr.length && !outros.length) return '<div class="empty">—</div>';
+  return `<div class="mp-leg">${[['pend', 'Não iniciado'], ['and', 'Em andamento'], ['ok', modoMap() ? 'Mapeado, tudo no lugar' : 'Contado, sem diferença'], ['div', modoMap() ? 'Mapeado, com item faltando' : 'Contado, com diferença']].map(([k, t]) => `<span><i class="c-${k}"></i>${t} <b>${cont[k]}</b></span>`).join('')}<span><i style="border:1px dashed var(--muted)"></i>Vazio <b>${cont.v}</b></span>
+    <label class="chk" style="margin-left:auto"><input type="checkbox" class="mpBaixo" ${baixo ? 'checked' : ''}> Nível 1 embaixo</label></div>
+    ${lr.length > 1 ? `<div class="mp-ruas">${lr.map(r => `<button data-rua="${esc(r.rua)}"><b>${nomeRua(r.rua)}</b><small>${pc(r)}</small></button>`).join('')}</div>` : ''}
+    <div style="overflow-x:auto">${corpo}</div>`;
+}
+function ligarMapa(el, abrir, redesenhar) {
+  $$('.mpBaixo', el).forEach(c => c.onchange = e => { LS.set('oe_mapa_n1baixo', e.target.checked); redesenhar(); });
+  $$('[data-rua]', el).forEach(b => b.onclick = () => { const t = document.getElementById('rua-' + b.dataset.rua); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $$('.mp-c[data-lk]', el).forEach(b => b.onclick = () => abrir(b.dataset.lk));
+}
+
 VIEWS.recontagem = {
   mount(el) {
     const f = S.f.rec;
